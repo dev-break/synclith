@@ -14,8 +14,8 @@ Then open <http://localhost:8082>. `docker compose up --build` starts it togethe
 
 A third application from the same repository:
 
-1. **New** → **Public Repository**, and enter the address of the repository.
-2. **Build Pack**: `Dockerfile`
+1. **New Resource** → **Git Repository (with GitHub App)**, then the app and the repository. Every push to `main` is deployed.
+2. **Build Pack**: `Dockerfile`, not the suggested Docker Compose
 3. **Base Directory**: `/`
 4. **Dockerfile Location**: `/site/Dockerfile`
 5. **Ports Exposes**: `8080`
