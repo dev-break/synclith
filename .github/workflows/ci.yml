@@ -170,7 +170,7 @@ jobs:
     needs: [client, server]
     # The Community Build knows one branch only. An analysis of a pull request would replace
     # that of main.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.head_ref == 'feature/sonarqube' # temporary
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
