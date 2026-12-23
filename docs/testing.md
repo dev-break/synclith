@@ -6,7 +6,7 @@
 | ------------------------------- | ----- | --------------------------------------------------------------------------------------- |
 | Client, `packages/client/test`  | 168   | Engine, storage, tabs, channel, transport, Vue, Pinia, Vuex, and the real Python server |
 | Server, `packages/server/tests` | 192   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes     |
-| Browser, `e2e`                  | 65    | Both applications as production builds in Chromium                                      |
+| Browser, `e2e`                  | 67    | Both applications as production builds in Chromium                                      |
 
 How to run them is described in [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
 
@@ -44,7 +44,7 @@ Last complete run on 2026-12-23, on macOS with an Apple M1 Pro:
 | Server, Python 3.13, SQLite and PostgreSQL 17       | 191 passed, 1 skipped¹  |
 | Server, Python 3.11 in Docker, SQLite               | 136 passed, 32 skipped² |
 | Server, Python 3.14 in Docker, SQLite               | 136 passed, 32 skipped² |
-| Browser, Chromium 161                               | 65 passed               |
+| Browser, Chromium 161                               | 67 passed               |
 | Accessibility (axe), all pages of both applications | no violations           |
 | Docker images behind Traefik with TLS and HTTP/2    | checked by hand         |
 

@@ -3,7 +3,7 @@
   "benchmarks.md": "3f4cc7ba4fe2e239",
   "client.md": "52a660c46d812e23",
   "consistency.md": "7e64b1ed287f6258",
-  "demos.md": "aceabbb102c274a5",
+  "demos.md": "edeadadfe4d18b09",
   "getting-started.md": "2e885e7af0104f01",
   "integration.md": "c848e2fdc8b66a39",
   "limitations.md": "acf7bfb88c351fbe",
@@ -12,5 +12,5 @@
   "protocol.md": "cd6226744f93263d",
   "security.md": "5aee9fee1fe2b32c",
   "server.md": "8cfbefc417157de4",
-  "testing.md": "7aadf270c2a3a193"
+  "testing.md": "16c9809713f0a680"
 }

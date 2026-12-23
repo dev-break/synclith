@@ -187,6 +187,20 @@ test('every icon the pages refer to exists', async ({ page, request }) => {
   }
 });
 
+test('of all scripts from outside, only the one of the analytics may run', async ({ page }) => {
+  const script = {
+    contentType: 'text/javascript',
+    body: 'document.title = location.host + " ran";',
+  };
+  await page.route('https://static.cloudflareinsights.com/**', (route) => route.fulfill(script));
+  await page.route('https://example.com/**', (route) => route.fulfill(script));
+  await page.goto('/');
+  await expect(page.addScriptTag({ url: 'https://example.com/a.js' })).rejects.toThrow();
+  await expect(page).not.toHaveTitle(/ran$/);
+  await page.addScriptTag({ url: 'https://static.cloudflareinsights.com/beacon.min.js/v1' });
+  await expect(page).toHaveTitle(/ran$/);
+});
+
 test('diagrams are drawn', async ({ page }) => {
   await page.goto('/docs/architecture');
   await expect(page.locator('.diagram svg')).toContainText('IndexedDB', { timeout: 15_000 });
