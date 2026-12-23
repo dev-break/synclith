@@ -85,8 +85,8 @@ below are those of the public demo. Use your own if you deploy a copy.
 
 ### Baseline
 
-1. In your project: **New** → **Public Repository**, and enter the address of the repository.
-2. **Build Pack**: `Dockerfile`
+1. In your project: **New Resource** → **Git Repository (with GitHub App)**. Choose the app and the repository. From then on, every push to the branch is deployed. **Public Git Repository** works as well, but without that.
+2. **Build Pack**: `Dockerfile`. Coolify suggests Docker Compose, because it finds `docker-compose.yml`. That file is meant for your own computer.
 3. **Base Directory**: `/`
 4. **Dockerfile Location**: `/apps/baseline/Dockerfile`
 5. **Ports Exposes**: `8000`
@@ -112,11 +112,12 @@ The same, with these differences:
 ### Behind the proxy
 
 - Enter domains with `https://`, so that Coolify requests certificates. Browsers open `.dev` addresses over HTTPS only.
-- HTTPS and WebSockets need no configuration. The Coolify proxy (Traefik) passes both on. We have tested the images behind
-  Traefik with TLS and HTTP/2, but not in a Coolify installation.
+- HTTPS and WebSockets need no configuration. The Coolify proxy (Traefik) passes both on. The public
+  demos run in Coolify 4.7, behind Cloudflare.
 - Behind Cloudflare's proxy, set the SSL/TLS mode to Full or Full (strict). Flexible leads to a
   [redirect loop](https://coolify.io/docs/troubleshoot/applications/too-many-redirects). WebSockets have to be enabled
   under Network.
+- Cloudflare's Web Analytics adds a script to every page. The content security policy of the applications blocks it. That leaves a message in the browser's console and has no other effect.
 - Frontend, API and WebSocket use the same domain, so there is no CORS to configure.
 - The applications trust `X-Forwarded-*` headers. Do not expose port 8000 to the internet directly.
 - On `SIGTERM` connections are closed properly. Browsers reconnect to the new container by themselves.

@@ -88,8 +88,8 @@ docker build -t halden-optimized -f apps/optimized/Dockerfile . && docker run --
 
 ### Baseline {#baseline}
 
-1. В своём проекте выберите **New** → **Public Repository** и введите адрес репозитория.
-2. **Build Pack**: `Dockerfile`
+1. В своём проекте выберите **New Resource** → **Git Repository (with GitHub App)**, затем приложение и репозиторий. После этого каждая отправка в ветку развёртывается сама. **Public Git Repository** тоже подходит, но без этого.
+2. **Build Pack**: `Dockerfile`. Coolify предлагает Docker Compose, потому что находит `docker-compose.yml`. Этот файл предназначен для вашего компьютера.
 3. **Base Directory**: `/`
 4. **Dockerfile Location**: `/apps/baseline/Dockerfile`
 5. **Ports Exposes**: `8000`
@@ -115,11 +115,12 @@ docker build -t halden-optimized -f apps/optimized/Dockerfile . && docker run --
 ### За прокси {#behind-the-proxy}
 
 - Вводите домены с `https://`, чтобы Coolify запросил сертификаты. Адреса `.dev` браузеры открывают только по HTTPS.
-- HTTPS и WebSocket не требуют настройки. Прокси Coolify (Traefik) пропускает и то и другое. Мы проверили образы за
-  Traefik с TLS и HTTP/2, но не в установленном Coolify.
+- HTTPS и WebSocket не требуют настройки. Прокси Coolify (Traefik) пропускает и то и другое. Публичные
+  демо работают в Coolify 4.7 за Cloudflare.
 - За прокси Cloudflare выберите режим SSL/TLS Full или Full (strict). Flexible приводит к
   [циклу перенаправлений](https://coolify.io/docs/troubleshoot/applications/too-many-redirects). WebSockets должны быть включены
   в разделе Network.
+- Cloudflare Web Analytics добавляет на каждую страницу скрипт. Политика безопасности содержимого в приложениях его блокирует. От этого остаётся сообщение в консоли браузера, больше ни на что это не влияет.
 - Фронтенд, API и WebSocket используют один домен, поэтому настраивать CORS не нужно.
 - Приложения доверяют заголовкам `X-Forwarded-*`. Не открывайте порт 8000 напрямую в интернет.
 - При `SIGTERM` соединения закрываются корректно. Браузеры сами переподключаются к новому контейнеру.

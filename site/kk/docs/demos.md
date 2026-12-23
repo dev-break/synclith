@@ -87,8 +87,8 @@ docker build -t halden-optimized -f apps/optimized/Dockerfile . && docker run --
 
 ### Baseline {#baseline}
 
-1. Жобаңызда **New** → **Public Repository** таңдап, репозиторийдің мекенжайын енгізіңіз.
-2. **Build Pack**: `Dockerfile`
+1. Жобаңызда **New Resource** → **Git Repository (with GitHub App)** таңдап, қолданба мен репозиторийді көрсетіңіз. Содан кейін тармаққа жіберілген әр өзгеріс өздігінен орналастырылады. **Public Git Repository** та жарайды, бірақ онда бұл мүмкіндік жоқ.
+2. **Build Pack**: `Dockerfile`. Coolify `docker-compose.yml` файлын тауып, Docker Compose ұсынады. Бұл файл өз компьютеріңізге арналған.
 3. **Base Directory**: `/`
 4. **Dockerfile Location**: `/apps/baseline/Dockerfile`
 5. **Ports Exposes**: `8000`
@@ -115,11 +115,12 @@ docker build -t halden-optimized -f apps/optimized/Dockerfile . && docker run --
 
 - Coolify сертификаттарды сұратуы үшін домендерді `https://` арқылы енгізіңіз. Браузерлер `.dev` мекенжайларын тек HTTPS арқылы
   ашады.
-- HTTPS пен WebSocket баптауды қажет етпейді. Coolify проксиі (Traefik) екеуін де өткізеді. Біз образдарды TLS және HTTP/2
-  қолданатын Traefik артында тексердік, бірақ Coolify орнатылған жүйеде тексерген жоқпыз.
+- HTTPS пен WebSocket баптауды қажет етпейді. Coolify проксиі (Traefik) екеуін де өткізеді. Жалпыға
+  ашық демолар Cloudflare артындағы Coolify 4.7 жүйесінде жұмыс істейді.
 - Cloudflare проксиінің артында SSL/TLS режимін Full немесе Full (strict) етіп қойыңыз. Flexible режимі
   [шексіз қайта бағыттауға](https://coolify.io/docs/troubleshoot/applications/too-many-redirects) әкеледі. WebSocket қолдауын
   Network бөлімінде қосу керек.
+- Cloudflare Web Analytics әр бетке скрипт қосады. Қолданбалардың мазмұн қауіпсіздігі саясаты оны бұғаттайды. Содан браузер консолінде хабар қалады, басқа әсері жоқ.
 - Фронтенд, API және WebSocket бір доменді пайдаланады, сондықтан CORS баптаудың қажеті жоқ.
 - Қолданбалар `X-Forwarded-*` тақырыптарына сенеді. 8000 портын интернетке тікелей ашпаңыз.
 - `SIGTERM` сигналы келгенде қосылымдар дұрыс жабылады. Браузерлер жаңа контейнерге өздері қайта қосылады.
