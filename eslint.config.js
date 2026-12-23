@@ -12,6 +12,8 @@ export default ts.config(
       'test-results/**',
       'playwright-report/**',
       'site/.vitepress/cache/**',
+      // Written by scripts/check-docs.mjs while it runs.
+      '**/docs-check/**',
     ],
   },
   js.configs.recommended,
