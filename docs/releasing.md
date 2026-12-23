@@ -24,7 +24,9 @@ No tokens have to be stored.
 2. Update `CHANGELOG.md`.
 3. Merge, and wait for CI.
 4. Start the workflow _Release_, type the version, and choose the registries.
-5. Tag the commit `v<version>` and create a GitHub release.
+
+When the packages are out, the workflow tags the commit `v<version>` and creates a GitHub release with the text from
+`CHANGELOG.md`. If only this last step fails, start the workflow again and choose `github`.
 
 Both packages always have the same version, although they are only required to speak the same protocol version. A
 change of the protocol requires a new major version.
