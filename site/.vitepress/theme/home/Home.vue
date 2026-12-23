@@ -3,6 +3,7 @@ import { useData, withBase } from 'vitepress';
 import { computed } from 'vue';
 import type { Language } from '../../languages.js';
 import Stage from '../stage/Stage.vue';
+import Packages from './Packages.vue';
 import Race from './Race.vue';
 import { TEXTS } from './texts.js';
 
@@ -28,6 +29,7 @@ const BASELINE = 'https://synclith-baseline.devbreak.dev';
           <a class="button" :href="GITHUB">GitHub</a>
           <p class="facts">{{ texts.facts }}</p>
         </div>
+        <Packages :texts="texts.packages" />
       </section>
 
       <section class="live">

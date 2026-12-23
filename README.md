@@ -14,13 +14,18 @@
   <a href="docs/benchmarks.md">Benchmarks</a>
 </p>
 
-**Synclith is an open-source library that caches reference data in the browser and keeps it in sync with the server.**
-Reference data means the lists that almost every screen of a business application needs: countries, currencies, tax
-rates, statuses, categories.
+<p align="center">
+  <a href="https://www.npmjs.com/package/synclith"><img src="https://img.shields.io/npm/v/synclith?logo=npm&label=npm&color=1b4be6" alt="synclith on npm" /></a>
+  <a href="https://pypi.org/project/synclith/"><img src="https://img.shields.io/pypi/v/synclith?logo=pypi&logoColor=white&label=PyPI&color=1b4be6" alt="synclith on PyPI" /></a>
+</p>
 
-Most applications load these lists again after every sign-in and on every page load, although they have rarely changed. The user
-waits, and the server repeats the same work. With Synclith, the lists are shown at once from the browser's own storage. One small
-request asks whether they are still current, and only what has changed is downloaded. When somebody changes something later,
+**Synclith is an open-source library that caches reference data in the browser and keeps it in sync with the server.**
+Reference data is any data that almost every screen of an application needs and that rarely changes. What exactly it is,
+you decide: Synclith keeps whatever your functions on the server return as JSON.
+
+Most applications load this data again after every sign-in and on every page load, although it has rarely changed. The user
+waits, and the server repeats the same work. With Synclith, it is shown at once from the browser's own storage. One small
+request asks whether it is still current, and only what has changed is downloaded. When somebody changes something later,
 open pages update by themselves.
 
 There are two packages, both called `synclith`:

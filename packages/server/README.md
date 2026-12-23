@@ -1,9 +1,9 @@
 # Synclith
 
-**Synclith caches reference data in the browser and keeps it in sync with the server.** Reference data means the lists that
-almost every screen needs: countries, currencies, tax rates, statuses, categories.
+**Synclith caches reference data in the browser and keeps it in sync with the server.** Reference data is any
+data that almost every screen needs and that rarely changes.
 
-This is the package for the server. It gives every list a version, tells browsers which of their copies are outdated, and
+This is the package for the server. It gives every dataset a version, tells browsers which of their copies are outdated, and
 notifies them about committed changes.
 
 The core needs only the standard library. Modules for SQLAlchemy, Starlette and FastAPI are included. In the browser, use

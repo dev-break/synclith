@@ -31,7 +31,7 @@ const TEXTS: Record<Language, Texts> = {
   en: {
     label: 'English',
     description:
-      'Synclith keeps countries, tax rates, statuses and other reference data in the browser and in sync with the server. For Vue, TypeScript and Python.',
+      'Synclith keeps any kind of reference data in the browser and in sync with the server. For Vue, TypeScript and Python.',
     nav: ['Documentation', 'Demo'],
     groups: ['Use it', 'Understand it', 'Check it', 'Run it'],
     pages: [
@@ -59,7 +59,7 @@ const TEXTS: Record<Language, Texts> = {
   ru: {
     label: 'Русский',
     description:
-      'Synclith хранит страны, налоговые ставки, статусы и другие справочники в браузере и следит, чтобы они совпадали с сервером. Для Vue, TypeScript и Python.',
+      'Synclith хранит в браузере любые справочники и следит, чтобы они совпадали с данными на сервере. Для Vue, TypeScript и Python.',
     nav: ['Документация', 'Демо'],
     groups: ['Использование', 'Устройство', 'Проверка', 'Запуск'],
     pages: [
@@ -110,7 +110,7 @@ const TEXTS: Record<Language, Texts> = {
   kk: {
     label: 'Қазақша',
     description:
-      'Synclith елдерді, салық мөлшерлемелерін, мәртебелерді және басқа анықтамалықтарды браузерде сақтап, олардың сервермен сәйкестігін қадағалайды. Vue, TypeScript және Python үшін.',
+      'Synclith кез келген анықтамалықты браузерде сақтап, оның сервердегі дерекпен сәйкестігін қадағалайды. Vue, TypeScript және Python үшін.',
     nav: ['Құжаттама', 'Демо'],
     groups: ['Қолдану', 'Құрылымы', 'Тексеру', 'Іске қосу'],
     pages: [
@@ -291,7 +291,11 @@ export default defineConfig({
   themeConfig: {
     logo: { light: '/logo.svg', dark: '/logo-dark.svg', alt: 'Synclith' },
     siteTitle: false,
-    socialLinks: [{ icon: 'github', link: REPOSITORY }],
+    socialLinks: [
+      { icon: 'npm', link: 'https://www.npmjs.com/package/synclith', ariaLabel: 'npm' },
+      { icon: 'pypi', link: 'https://pypi.org/project/synclith/', ariaLabel: 'PyPI' },
+      { icon: 'github', link: REPOSITORY, ariaLabel: 'GitHub' },
+    ],
     search: {
       provider: 'local',
       options: {

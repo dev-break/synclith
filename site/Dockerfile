@@ -10,6 +10,7 @@ RUN npm ci --prefix site --ignore-scripts --no-audit --no-fund
 COPY docs docs
 COPY brand brand
 COPY benchmarks/results/client.json benchmarks/results/
+COPY packages/client/package.json packages/client/
 COPY packages/client/src packages/client/src
 COPY site site
 RUN npm run build --prefix site
