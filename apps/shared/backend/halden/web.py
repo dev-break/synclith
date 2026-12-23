@@ -38,6 +38,8 @@ MAX_LATENCY_MS = 2000
 CONTENT_SECURITY_POLICY = "; ".join(
     (
         "default-src 'self'",
+        # Cloudflare Web Analytics, which the public demos are behind. It reports to our own domain.
+        "script-src 'self' https://static.cloudflareinsights.com",
         "img-src 'self' data:",
         "style-src 'self' 'unsafe-inline'",
         "base-uri 'none'",

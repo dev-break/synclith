@@ -194,6 +194,20 @@ test('has an icon for every browser', async ({ request }) => {
   }
 });
 
+test('of all scripts from outside, only the one of the analytics may run', async ({ page }) => {
+  const script = {
+    contentType: 'text/javascript',
+    body: 'document.title = location.host + " ran";',
+  };
+  await page.route('https://static.cloudflareinsights.com/**', (route) => route.fulfill(script));
+  await page.route('https://example.com/**', (route) => route.fulfill(script));
+  await page.goto('/');
+  await expect(page.addScriptTag({ url: 'https://example.com/a.js' })).rejects.toThrow();
+  await expect(page).not.toHaveTitle(/ran$/);
+  await page.addScriptTag({ url: 'https://static.cloudflareinsights.com/beacon.min.js/v1' });
+  await expect(page).toHaveTitle(/ran$/);
+});
+
 test('has no accessibility violations', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: /Ines Duarte/ })).toBeVisible();

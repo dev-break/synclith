@@ -117,7 +117,7 @@ The same, with these differences:
 - Behind Cloudflare's proxy, set the SSL/TLS mode to Full or Full (strict). Flexible leads to a
   [redirect loop](https://coolify.io/docs/troubleshoot/applications/too-many-redirects). WebSockets have to be enabled
   under Network.
-- Cloudflare's Web Analytics adds a script to every page. The content security policy of the applications blocks it. That leaves a message in the browser's console and has no other effect.
+- Cloudflare's Web Analytics adds a script to every page. The content security policy of the applications allows this one script from outside, and no other.
 - Frontend, API and WebSocket use the same domain, so there is no CORS to configure.
 - The applications trust `X-Forwarded-*` headers. Do not expose port 8000 to the internet directly.
 - On `SIGTERM` connections are closed properly. Browsers reconnect to the new container by themselves.
