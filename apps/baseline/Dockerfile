@@ -2,7 +2,7 @@
 # Halden without Synclith: frontend and backend in one image, one port, one origin.
 # Build from the repository root: docker build -f apps/baseline/Dockerfile .
 
-FROM node:24-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/client/package.json packages/client/
