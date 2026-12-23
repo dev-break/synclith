@@ -38,10 +38,14 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:docs
-      - run: npm test
+      - run: npm test -w synclith -- --coverage
         env:
           SYNCLITH_PYTHON: python
       - run: npm run check:package -w synclith
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-client
+          path: packages/client/coverage/lcov.info
 
   server:
     name: Server library, Python ${{ matrix.python }}
@@ -72,10 +76,15 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: mypy
         working-directory: packages/server
-      - run: pytest -n auto
+      - run: pytest -n auto --cov=synclith --cov-report=xml
         working-directory: packages/server
         env:
           SYNCLITH_TEST_POSTGRES_URL: postgresql+psycopg://synclith:synclith@localhost:5432/synclith
+      - uses: actions/upload-artifact@v7
+        if: matrix.python == '3.13'
+        with:
+          name: coverage-server
+          path: packages/server/coverage.xml
       - run: python -m build && twine check --strict dist/*
         working-directory: packages/server
 
@@ -155,3 +164,36 @@ jobs:
           docker logs app
           curl --fail --silent http://localhost:8000/healthz
           test "$(docker exec app id -u)" != 0
+
+  sonarqube:
+    name: SonarQube
+    needs: [client, server]
+    # The Community Build knows one branch only. An analysis of a pull request would replace
+    # that of main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.head_ref == 'feature/sonarqube' # temporary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The history tells which code is new.
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-client
+          path: coverage/client
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-server
+          path: coverage/server
+      - name: Read the version
+        id: package
+        run: echo "version=$(node -p "require('./packages/client/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: SonarSource/sonarqube-scan-action@v9.0.0
+        with:
+          # Fails if the quality gate does.
+          args: >
+            -Dsonar.projectVersion=${{ steps.package.outputs.version }}
+            -Dsonar.qualitygate.wait=true
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
