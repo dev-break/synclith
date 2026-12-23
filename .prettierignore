@@ -1,0 +1,10 @@
+dist
+coverage
+.venv
+package-lock.json
+benchmarks/results
+apps/shared/backend/halden/seed/*.json
+test-results
+playwright-report
+brand
+site/.vitepress/cache

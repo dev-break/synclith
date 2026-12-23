@@ -1,0 +1,1945 @@
+{
+ "environment": {
+  "date": "2026-12-23",
+  "cpu": "Apple M1 Pro",
+  "cores": 10,
+  "memoryGb": 16,
+  "os": "darwin 27.2.0",
+  "node": "v24.21.0",
+  "browser": "Chromium 161.0.8219.4",
+  "runs": 20
+ },
+ "results": [
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 60.7,
+    "p95": 65.3,
+    "min": 49.9,
+    "max": 82.8
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 37.4,
+    "p95": 40,
+    "min": 33.3,
+    "max": 55.4
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 60.7,
+    "p95": 65.4,
+    "min": 49.9,
+    "max": 83
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 53.6,
+    "p95": 60,
+    "min": 40.1,
+    "max": 60.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 18.9,
+    "p95": 20.1,
+    "min": 15.9,
+    "max": 20.2
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 53.6,
+    "p95": 60,
+    "min": 40.1,
+    "max": 60.4
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 9597,
+    "p95": 9597,
+    "min": 9597,
+    "max": 9597
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 59.8,
+    "p95": 62.7,
+    "min": 50,
+    "max": 63.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 36.6,
+    "p95": 38,
+    "min": 32.3,
+    "max": 38.4
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 59.8,
+    "p95": 62.7,
+    "min": 50,
+    "max": 63.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 41.8,
+    "p95": 53.4,
+    "min": 37.1,
+    "max": 54.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 14,
+    "p95": 14.4,
+    "min": 7.9,
+    "max": 14.6
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 47.8,
+    "p95": 53.4,
+    "min": 42.1,
+    "max": 54.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 46.1,
+    "p95": 47.9,
+    "min": 44.1,
+    "max": 50.7
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 34.6,
+    "p95": 35.8,
+    "min": 30.5,
+    "max": 36.3
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 46.1,
+    "p95": 48,
+    "min": 44.1,
+    "max": 50.7
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16044,
+    "min": 16026,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 28.1,
+    "p95": 41.2,
+    "min": 23.2,
+    "max": 41.4
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 12.9,
+    "p95": 13.5,
+    "min": 7.1,
+    "max": 13.6
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 38.2,
+    "p95": 41.3,
+    "min": 34,
+    "max": 41.4
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 995,
+    "p95": 1014,
+    "min": 994,
+    "max": 1014
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 862,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 3,
+    "p95": 3,
+    "min": 3,
+    "max": 3
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 56.5,
+    "p95": 61.4,
+    "min": 46.4,
+    "max": 85.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 54.9,
+    "p95": 59.8,
+    "min": 44.9,
+    "max": 70.6
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 56.5,
+    "p95": 61.4,
+    "min": 46.4,
+    "max": 85.4
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16044,
+    "p95": 16044,
+    "min": 16044,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "No added latency",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 36.8,
+    "p95": 38.7,
+    "min": 34.8,
+    "max": 40.4
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 18.7,
+    "p95": 19.2,
+    "min": 16.5,
+    "max": 19.9
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 37.4,
+    "p95": 41.3,
+    "min": 34.8,
+    "max": 42.1
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 865,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 166,
+    "p95": 176.3,
+    "min": 156.9,
+    "max": 218.9
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 92.7,
+    "p95": 94.2,
+    "min": 89.9,
+    "max": 94.5
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 166.1,
+    "p95": 176.3,
+    "min": 156.9,
+    "max": 219
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 168.1,
+    "p95": 177.2,
+    "min": 161.4,
+    "max": 218
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 96.9,
+    "p95": 98.9,
+    "min": 92.5,
+    "max": 99.2
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 168.2,
+    "p95": 177.3,
+    "min": 161.4,
+    "max": 218.1
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 9600,
+    "p95": 9600,
+    "min": 9600,
+    "max": 9600
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 164.3,
+    "p95": 174.3,
+    "min": 152.5,
+    "max": 175.5
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 92.7,
+    "p95": 94.3,
+    "min": 90.4,
+    "max": 94.7
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 164.3,
+    "p95": 174.3,
+    "min": 152.5,
+    "max": 175.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 120.5,
+    "p95": 133.4,
+    "min": 110.3,
+    "max": 169.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 48.7,
+    "p95": 50.2,
+    "min": 46.4,
+    "max": 54
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 163.4,
+    "p95": 172.5,
+    "min": 152.4,
+    "max": 216.6
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 158.6,
+    "p95": 165.4,
+    "min": 143.8,
+    "max": 202.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 93.2,
+    "p95": 94.5,
+    "min": 90,
+    "max": 104.7
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 158.6,
+    "p95": 165.5,
+    "min": 143.8,
+    "max": 202.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16044,
+    "min": 16026,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 107.8,
+    "p95": 118.9,
+    "min": 104.4,
+    "max": 165.9
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 48.9,
+    "p95": 50.3,
+    "min": 46,
+    "max": 51.9
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 150.7,
+    "p95": 158.8,
+    "min": 147.2,
+    "max": 211.2
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 996,
+    "p95": 1016,
+    "min": 995,
+    "max": 1016
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 862,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 3,
+    "p95": 3,
+    "min": 3,
+    "max": 3
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 98.5,
+    "p95": 105.2,
+    "min": 97.4,
+    "max": 108.5
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 95.2,
+    "p95": 103.6,
+    "min": 91,
+    "max": 106.7
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 98.5,
+    "p95": 105.3,
+    "min": 97.4,
+    "max": 108.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16044,
+    "p95": 16044,
+    "min": 16044,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 64,
+    "p95": 65.2,
+    "min": 49.8,
+    "max": 65.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 52.2,
+    "p95": 55.7,
+    "min": 47.9,
+    "max": 57
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 102.9,
+    "p95": 111.7,
+    "min": 96.3,
+    "max": 113.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 865,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 547.7,
+    "p95": 559.2,
+    "min": 536.6,
+    "max": 727.5
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 367.2,
+    "p95": 373.2,
+    "min": 362.2,
+    "max": 374.1
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 547.7,
+    "p95": 559.3,
+    "min": 536.6,
+    "max": 727.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 534.3,
+    "p95": 546.3,
+    "min": 522.2,
+    "max": 703.4
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 353.5,
+    "p95": 361.3,
+    "min": 346.6,
+    "max": 363.4
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 534.4,
+    "p95": 546.3,
+    "min": 522.2,
+    "max": 703.5
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 9601,
+    "p95": 9601,
+    "min": 9601,
+    "max": 9601
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 556.2,
+    "p95": 574.4,
+    "min": 539,
+    "max": 715.3
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 369.1,
+    "p95": 380.1,
+    "min": 364.4,
+    "max": 383.1
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 556.2,
+    "p95": 574.5,
+    "min": 539,
+    "max": 715.3
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 353.9,
+    "p95": 378.7,
+    "min": 337.7,
+    "max": 519
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 167.5,
+    "p95": 174.1,
+    "min": 162.1,
+    "max": 174.1
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 519.1,
+    "p95": 550,
+    "min": 497.2,
+    "max": 700.4
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 560.1,
+    "p95": 723.3,
+    "min": 550.2,
+    "max": 727.8
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 378.7,
+    "p95": 383.9,
+    "min": 373.9,
+    "max": 384.2
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 560.2,
+    "p95": 723.4,
+    "min": 550.2,
+    "max": 727.9
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16044,
+    "min": 16026,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 357.5,
+    "p95": 519.3,
+    "min": 340.4,
+    "max": 538
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 172.3,
+    "p95": 175.8,
+    "min": 167.1,
+    "max": 176.1
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 523.3,
+    "p95": 690.4,
+    "min": 512.4,
+    "max": 692.1
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 994,
+    "p95": 1014,
+    "min": 992,
+    "max": 1014
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 862,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 3,
+    "p95": 3,
+    "min": 3,
+    "max": 3
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 387.3,
+    "p95": 394.7,
+    "min": 375.9,
+    "max": 395.1
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 382.5,
+    "p95": 389.9,
+    "min": 374.2,
+    "max": 391
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 387.3,
+    "p95": 394.7,
+    "min": 375.9,
+    "max": 395.1
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16044,
+    "p95": 16044,
+    "min": 16044,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "h2",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 181.8,
+    "p95": 183.6,
+    "min": 179.2,
+    "max": 198.4
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 174.9,
+    "p95": 180.5,
+    "min": 168.1,
+    "max": 182
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 351.5,
+    "p95": 358.9,
+    "min": 340.4,
+    "max": 359.6
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 865,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 277.6,
+    "p95": 282.4,
+    "min": 259.4,
+    "max": 284.9
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 201.8,
+    "p95": 204.6,
+    "min": 198.2,
+    "max": 205
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 277.6,
+    "p95": 282.4,
+    "min": 259.5,
+    "max": 284.9
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Empty cache",
+   "readyMs": {
+    "n": 20,
+    "median": 184.6,
+    "p95": 192.7,
+    "min": 172,
+    "max": 192.9
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 106.5,
+    "p95": 108.5,
+    "min": 104.8,
+    "max": 109.2
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 184.6,
+    "p95": 192.9,
+    "min": 172,
+    "max": 193
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 9602,
+    "p95": 9602,
+    "min": 9602,
+    "max": 9602
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 271.9,
+    "p95": 282.8,
+    "min": 259.9,
+    "max": 332.1
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 201.1,
+    "p95": 203.4,
+    "min": 198,
+    "max": 204.2
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 271.9,
+    "p95": 282.8,
+    "min": 259.9,
+    "max": 332.2
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16026,
+    "min": 16026,
+    "max": 16026
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Everything current",
+   "readyMs": {
+    "n": 20,
+    "median": 128.8,
+    "p95": 143.8,
+    "min": 119.5,
+    "max": 188.4
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 53.5,
+    "p95": 55.2,
+    "min": 51.5,
+    "max": 55.3
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 180.4,
+    "p95": 190.9,
+    "min": 168.7,
+    "max": 240.2
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 862,
+    "p95": 862,
+    "min": 862,
+    "max": 862
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 262.5,
+    "p95": 264.7,
+    "min": 255.4,
+    "max": 265.1
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 201.7,
+    "p95": 202.6,
+    "min": 196.5,
+    "max": 202.8
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 262.6,
+    "p95": 264.7,
+    "min": 255.4,
+    "max": 265.1
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16026,
+    "p95": 16044,
+    "min": 16026,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "3 of 15 changed",
+   "readyMs": {
+    "n": 20,
+    "median": 120.1,
+    "p95": 130,
+    "min": 113.1,
+    "max": 130.4
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 53.3,
+    "p95": 54.6,
+    "min": 52.1,
+    "max": 54.6
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 168,
+    "p95": 174,
+    "min": 160.3,
+    "max": 176
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 996,
+    "p95": 1015,
+    "min": 995,
+    "max": 1015
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 862,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 3,
+    "p95": 3,
+    "min": 3,
+    "max": 3
+   }
+  },
+  {
+   "kind": "load",
+   "app": "baseline",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 206.5,
+    "p95": 213.4,
+    "min": 203.1,
+    "max": 214.8
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 203.3,
+    "p95": 211,
+    "min": 200.8,
+    "max": 211.8
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 206.5,
+    "p95": 213.4,
+    "min": 203.1,
+    "max": 214.8
+   },
+   "requests": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   },
+   "bytes": {
+    "n": 20,
+    "median": 16044,
+    "p95": 16044,
+    "min": 16044,
+    "max": 16044
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 15,
+    "p95": 15,
+    "min": 15,
+    "max": 15
+   }
+  },
+  {
+   "kind": "load",
+   "app": "optimized",
+   "protocol": "http/1.1",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "scenario": "Signing in again",
+   "readyMs": {
+    "n": 20,
+    "median": 64.7,
+    "p95": 79.2,
+    "min": 62.7,
+    "max": 81.1
+   },
+   "dataMs": {
+    "n": 20,
+    "median": 55.6,
+    "p95": 63.5,
+    "min": 53.2,
+    "max": 63.8
+   },
+   "verifiedMs": {
+    "n": 20,
+    "median": 111.1,
+    "p95": 120.3,
+    "min": 106.2,
+    "max": 121.8
+   },
+   "requests": {
+    "n": 20,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   },
+   "bytes": {
+    "n": 20,
+    "median": 628,
+    "p95": 628,
+    "min": 628,
+    "max": 628
+   },
+   "socketBytes": {
+    "n": 20,
+    "median": 865,
+    "p95": 865,
+    "min": 865,
+    "max": 865
+   },
+   "downloaded": {
+    "n": 20,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "notification",
+   "profile": "No added latency",
+   "latencyMs": {
+    "n": 20,
+    "median": 65,
+    "p95": 68.7,
+    "min": 61.5,
+    "max": 69.8
+   }
+  },
+  {
+   "kind": "recovery",
+   "profile": "No added latency",
+   "latencyMs": {
+    "n": 10,
+    "median": 19,
+    "p95": 24,
+    "min": 17,
+    "max": 24
+   },
+   "requests": {
+    "n": 10,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   }
+  },
+  {
+   "kind": "notification",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "latencyMs": {
+    "n": 20,
+    "median": 114.7,
+    "p95": 120,
+    "min": 106.8,
+    "max": 121.9
+   }
+  },
+  {
+   "kind": "recovery",
+   "profile": "Office, 40 ms, 50 Mbit/s",
+   "latencyMs": {
+    "n": 10,
+    "median": 62,
+    "p95": 69,
+    "min": 55,
+    "max": 69
+   },
+   "requests": {
+    "n": 10,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   }
+  },
+  {
+   "kind": "notification",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "latencyMs": {
+    "n": 20,
+    "median": 235.3,
+    "p95": 242.8,
+    "min": 223.5,
+    "max": 242.9
+   }
+  },
+  {
+   "kind": "recovery",
+   "profile": "Mobile, 150 ms, 4 Mbit/s",
+   "latencyMs": {
+    "n": 10,
+    "median": 186,
+    "p95": 195,
+    "min": 179,
+    "max": 195
+   },
+   "requests": {
+    "n": 10,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   }
+  },
+  {
+   "kind": "tabs",
+   "app": "baseline",
+   "tabs": 4,
+   "openingRequests": {
+    "n": 5,
+    "median": 60,
+    "p95": 60,
+    "min": 60,
+    "max": 60
+   },
+   "openingBytes": {
+    "n": 5,
+    "median": 50228,
+    "p95": 50443,
+    "min": 50194,
+    "max": 50443
+   },
+   "changeRequests": {
+    "n": 5,
+    "median": 0,
+    "p95": 0,
+    "min": 0,
+    "max": 0
+   }
+  },
+  {
+   "kind": "tabs",
+   "app": "optimized",
+   "tabs": 4,
+   "openingRequests": {
+    "n": 5,
+    "median": 2,
+    "p95": 2,
+    "min": 2,
+    "max": 2
+   },
+   "openingBytes": {
+    "n": 5,
+    "median": 9759,
+    "p95": 9762,
+    "min": 9756,
+    "max": 9762
+   },
+   "changeRequests": {
+    "n": 5,
+    "median": 1,
+    "p95": 1,
+    "min": 1,
+    "max": 1
+   }
+  }
+ ]
+}

@@ -1,0 +1,98 @@
+:root {
+  --sl-font-display: 'Geologica Variable', 'Golos Text Variable', sans-serif;
+  --vp-font-family-base: 'Golos Text Variable', system-ui, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  /* Black is the original on the server, blue the copy in the browser, as in the logo. */
+  --sl-original: #141820;
+  --sl-on-original: #ffffff;
+  --sl-on-original-soft: #a9b3c3;
+  --sl-on-original-line: rgb(255 255 255 / 14%);
+  --sl-copy: #1b4be6;
+  --sl-copy-panel: #1b4be6;
+  --sl-copy-strong: #1239bd;
+  --sl-baseline: #8a94a4;
+  --sl-broken: #c9302c;
+
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #f5f7fa;
+  --vp-c-bg-soft: #f5f7fa;
+  --vp-c-text-1: #141820;
+  --vp-c-text-2: #4d5768;
+  --vp-c-text-3: #7a8494;
+  --vp-c-border: #cbd2dc;
+  --vp-c-divider: #e4e8ee;
+  --vp-c-brand-1: #1b4be6;
+  --vp-c-brand-2: #1239bd;
+  --vp-c-brand-3: #1b4be6;
+  --vp-c-brand-soft: rgb(27 75 230 / 11%);
+  --vp-nav-logo-height: 30px;
+  --vp-code-color: #1a3fae;
+}
+
+.dark {
+  --sl-original: #f2f5fa;
+  --sl-on-original: #141820;
+  --sl-on-original-soft: #55606f;
+  --sl-on-original-line: rgb(20 24 32 / 14%);
+  --sl-copy: #4271fb;
+  --sl-copy-panel: #2c5bee;
+  --sl-copy-strong: #1f49d0;
+  --sl-baseline: #7d8797;
+  --sl-broken: #ff8576;
+
+  --vp-c-bg: #11151c;
+  --vp-c-bg-alt: #0c0f15;
+  --vp-c-bg-elv: #1a202a;
+  --vp-c-bg-soft: #1a202a;
+  --vp-c-text-1: #edf1f7;
+  --vp-c-text-2: #a9b3c3;
+  --vp-c-text-3: #7b8696;
+  --vp-c-border: #3a4454;
+  --vp-c-divider: #262e3a;
+  --vp-c-brand-1: #87a5ff;
+  --vp-c-brand-2: #a8bdff;
+  --vp-c-brand-3: #2c5bee;
+  --vp-c-brand-soft: rgb(66 113 251 / 18%);
+  --vp-code-color: #a8bdff;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  font-family: var(--sl-font-display);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.vp-doc h1 {
+  font-size: 38px;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.vp-doc h2 {
+  margin-top: 52px;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 26px;
+  line-height: 34px;
+}
+
+.vp-doc p,
+.vp-doc li {
+  text-wrap: pretty;
+}
+
+.vp-doc table {
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-doc th {
+  font-weight: 600;
+}
+
+.VPNavBarTitle .title {
+  border-bottom-color: transparent !important;
+}

@@ -1,0 +1,67 @@
+# Publishes the libraries. Started by hand only. The registries have to be configured for
+# trusted publishing first, see docs/releasing.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type the version to publish. It has to match both packages.
+        required: true
+      registry:
+        description: Where to publish
+        type: choice
+        options: [both, npm, pypi]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare versions
+        env:
+          VERSION: ${{ inputs.confirm }}
+        run: |
+          test "$(node -p "require('./packages/client/package.json').version")" = "$VERSION"
+          grep -qx "version = \"$VERSION\"" packages/server/pyproject.toml
+          grep -qx "__version__ = \"$VERSION\"" packages/server/src/synclith/__init__.py
+
+  npm:
+    needs: verify
+    if: inputs.registry != 'pypi'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci --ignore-scripts
+      - run: npm run build:client
+      - run: npm publish -w synclith
+
+  pypi:
+    needs: verify
+    if: inputs.registry != 'npm'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install build && python -m build packages/server
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: packages/server/dist

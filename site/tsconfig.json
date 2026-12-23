@@ -1,0 +1,9 @@
+{
+  "extends": "../apps/shared/tsconfig.web.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    "paths": { "synclith": ["../packages/client/src/index.ts"] }
+  },
+  "include": [".vitepress/**/*.ts", ".vitepress/**/*.vue", "test/**/*.ts", "playwright.config.ts"],
+  "exclude": [".vitepress/cache", ".vitepress/dist"]
+}

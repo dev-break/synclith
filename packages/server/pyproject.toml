@@ -1,0 +1,88 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "synclith"
+version = "1.0.0"
+description = "Reference data, always in sync. Versioning, freshness checks and push notifications for reference data in Python web applications."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "DevBreak" }]
+keywords = ["reference-data", "cache", "synchronization", "websocket", "fastapi", "starlette", "sqlalchemy"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Framework :: FastAPI",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Internet :: WWW/HTTP",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+starlette = ["starlette>=0.40"]
+fastapi = ["fastapi>=0.115"]
+sqlalchemy = ["sqlalchemy>=2.0"]
+
+[dependency-groups]
+dev = [
+  "build",
+  "fastapi>=0.115",
+  "greenlet",
+  "httpx2",
+  "hypothesis",
+  "mypy",
+  "psycopg[binary]",
+  "pytest",
+  "pytest-asyncio",
+  "pytest-cov",
+  "pytest-xdist",
+  "ruff",
+  "sqlalchemy>=2.0",
+  "aiosqlite",
+  "twine",
+  "uvicorn",
+  "websockets",
+]
+
+[project.urls]
+Homepage = "https://github.com/dev-break/synclith"
+Documentation = "https://github.com/dev-break/synclith/tree/main/docs"
+Issues = "https://github.com/dev-break/synclith/issues"
+Changelog = "https://github.com/dev-break/synclith/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/synclith"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = ["error::RuntimeWarning"]
+markers = ["postgres: needs SYNCLITH_TEST_POSTGRES_URL to point at a disposable database"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ASYNC", "S", "PT"]
+ignore = ["RUF001", "RUF002", "S311"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+strict = true
+files = ["src"]

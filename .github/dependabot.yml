@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      development: { dependency-type: development }
+  - package-ecosystem: pip
+    directories: [/packages/server, /apps/shared/backend]
+    schedule: { interval: monthly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+  - package-ecosystem: docker
+    directories: [/apps/baseline, /apps/optimized]
+    schedule: { interval: monthly }

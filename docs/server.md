@@ -1,0 +1,255 @@
+# Server guide
+
+- [Datasets](#datasets)
+- [Version stores](#version-stores)
+- [Detecting changes](#detecting-changes)
+- [Permissions](#permissions)
+- [Critical operations](#critical-operations)
+- [Endpoints](#endpoints)
+- [Using a WebSocket you already have](#using-a-websocket-you-already-have)
+- [Several server processes](#several-server-processes)
+- [Monitoring](#monitoring)
+- [Options](#options)
+
+## Datasets
+
+```python
+@sync.dataset(
+    "price-lists",
+    schema=2,  # structure of the data
+    partition=lambda user: str(user.org_id),  # versioned separately per organization
+    scope=lambda user: user.role,  # content depends on the role
+    access=lambda user: user.can_see_prices,  # otherwise the dataset does not exist
+)
+def price_lists(view):
+    with SessionLocal() as session:
+        return load_price_lists(session, org_id=int(view.partition), role=view.scope)
+```
+
+A loader returns anything `json.dumps` accepts. It may be `async`; other functions run in a worker thread. A
+loader for data that is the same for everyone takes no argument.
+
+**What belongs where?**
+
+| The data                                      | Use                                                     |
+| --------------------------------------------- | ------------------------------------------------------- |
+| is the same for everyone                      | nothing                                                 |
+| belongs to a tenant                           | `partition`. A change affects only that tenant.         |
+| differs by role, language, set of permissions | `scope`. Any JSON value, sets included.                 |
+| differs for every user                        | `scope=lambda user: user.id`, or do not cache it at all |
+| must not be seen by some users                | `access`                                                |
+
+Loaders receive the partition and the scope in a `View`, and never the user. [Why](security.md#loaders-cannot-leak-between-users)
+
+Increase `schema` when the structure changes in a way that old frontends cannot handle.
+
+## Version stores
+
+**`SQLAlchemyVersionStore`** keeps revisions next to your data, in PostgreSQL or SQLite. Other databases are
+rejected, because upserts and locks behave differently there and we have not tested them.
+
+It needs two small tables. Create them with `store.create_tables()`, with `await store.create_tables_async()` for
+async engines, or with Alembic:
+
+```python
+store = SQLAlchemyVersionStore(engine, metadata=Base.metadata)  # autogenerate finds the tables
+```
+
+**`MemoryVersionStore`** is the default. It suits data that lives in code or configuration of a single process.
+Every restart begins a new epoch, so clients download everything once. It refuses to join a database
+transaction, because it could not keep the version and the data consistent.
+
+## Detecting changes
+
+### Automatically, with SQLAlchemy
+
+```python
+from synclith.sqlalchemy import track
+
+track(
+    sync,
+    SessionLocal,
+    {
+        Country: "countries",
+        Department: ("departments", "org_id"),  # partitioned by this column
+    },
+)
+```
+
+This covers `session.add()`, changed attributes, `session.delete()`, and ORM-enabled `insert()`, `update()` and
+`delete()` statements. Your business logic does not change. One transaction produces one new version, and a
+rolled back one produces none.
+
+With async sessions, pass the class of the underlying sync sessions:
+
+```python
+class SyncSession(Session):
+    pass
+
+
+SessionLocal = async_sessionmaker(engine, sync_session_class=SyncSession)
+track(sync, SyncSession, {Country: "countries"})
+```
+
+### Explicitly
+
+`track()` does not see textual SQL, Core statements on tables and the legacy `Session.bulk_*` methods. Say so
+yourself, in the same transaction:
+
+```python
+with SessionLocal.begin() as session:
+    session.execute(text("UPDATE countries SET name = upper(name)"))
+    sync.bump("countries", tx=session)
+```
+
+`sync.bump("departments", partition="42", tx=session)` changes one partition, without `partition` all of them. With
+an async session: `await session.run_sync(lambda s: sync.bump("countries", tx=s))`.
+
+### With triggers
+
+If other services, scripts or people write to the table as well, let PostgreSQL do it:
+
+```python
+from synclith.sqlalchemy import postgres_triggers
+
+for statement in postgres_triggers(store, "departments", "departments", partition_column="org_id"):
+    connection.exec_driver_sql(statement)
+```
+
+Put the statements into a migration. The triggers fire once per SQL statement, not once per row. Use either triggers or
+`track()` for a table.
+
+## Permissions
+
+Permissions are evaluated for every request, so nobody receives anything they may not see. To make a change
+take effect in open pages at once, announce it in its transaction:
+
+```python
+with SessionLocal.begin() as session:
+    user.role = "auditor"
+    sync.access_changed(sync.identity(user), tx=session)
+```
+
+## Critical operations
+
+```python
+with SessionLocal.begin() as session:
+    sync.require_current(user, body.versions, datasets=["tax-rates", "categories"], tx=session)
+    ...
+```
+
+Call it first in the transaction and list everything the operation depends on. It raises `StaleReferenceError`
+if a version is missing or outdated, or if the user has lost access. The versions cannot change until the
+transaction ends.
+
+It checks that the client was up to date. It does not check whether the operation is allowed or its values
+make sense. Do that as before.
+
+Avoid changing a dataset in the same transaction that has checked it. Two such transactions at once would
+wait for each other, and PostgreSQL would cancel one of them.
+
+## Endpoints
+
+```python
+app.mount("/api/synclith", create_app(sync, authenticate=current_user))
+```
+
+`authenticate` receives a Starlette `HTTPConnection`, that is, a request or a WebSocket, and returns your user. `None`, or
+an `HTTPException` with status 401 or 403, means "not signed in". It may be sync or async.
+
+If users authenticate with a header, provide the variant for WebSockets too:
+
+```python
+create_app(
+    sync,
+    authenticate=lambda connection: user_from_header(connection.headers.get("authorization")),
+    authenticate_socket=lambda socket, token: user_from_token(token),
+    allowed_origins={"https://app.example.com"},
+)
+```
+
+Responses compress well. Let your proxy do it, or add Starlette's `GZipMiddleware`.
+
+**Other frameworks.** `create_app()` returns an ASGI application that can run beside Django or another framework
+behind the same proxy. To write your own endpoints, use `await sync.handle_sync(user, json_body)`, which returns
+the serialized answer and raises `ProtocolError`, and the connection below.
+
+## Using a WebSocket you already have
+
+```python
+@app.websocket("/ws")
+async def websocket(socket: WebSocket):
+    await socket.accept()
+    user = await authenticate(socket)
+
+    async def send(message: dict) -> None:
+        await socket.send_json({"synclith": message})
+
+    async def user_again() -> User | None:
+        return await authenticate(socket)
+
+    async with sync.connect(user, send, reauthenticate=user_again):
+        async for message in socket.iter_json():
+            ...  # your messages, as before
+```
+
+`sync.connect()` sends `ready` immediately and then only changes. The [client guide](client.md#using-a-websocket-you-already-have)
+shows the other half.
+
+## Several server processes
+
+All processes have to use the same database for the `SQLAlchemyVersionStore`, and the same `secret`. Nothing else is
+needed. Each process looks at the version table once per second (`poll_interval`) while clients are connected to
+it, so changes made by another process are announced within about a second.
+
+This has been tested with two processes sharing PostgreSQL, and sharing SQLite. It has not been tested with
+large clusters, and there is no Redis transport. If a second is too long, call `sync.nudge()` when your own
+messaging reports a change.
+
+## Monitoring
+
+`sync.metrics.snapshot()` returns counters of this process. `on_event` reports them one by one:
+
+```python
+from prometheus_client import Counter
+
+EVENTS = Counter("synclith_events_total", "What Synclith does", ["event"])
+
+sync = Synclith(
+    store,
+    identify=identify,
+    on_event=lambda name, details: EVENTS.labels(name).inc(details["amount"]),
+)
+```
+
+| Counter                                                                                             | Meaning                                   |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `sync_requests`                                                                                     | Requests to `/sync`                       |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                       |
+| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                              |
+| `payload_cache_hits`                                                                                | Answers without a loader call             |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                |
+| `notifications_sent`, `notifications_failed`                                                        | Delivery                                  |
+| `polls`, `poll_failures`                                                                            | Looks at the version table                |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                   |
+| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()` |
+
+`len(sync.connections)` is the number of clients connected right now. Worth an alert: `load_failures`, `poll_failures`,
+and `rejected_origins`, which usually points to a misconfigured proxy.
+
+## Options
+
+| Option                    | Default  | Meaning                                                                           |
+| ------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `store`                   | memory   | Where revisions live                                                              |
+| `identify`                | required | Stable identity of a user, including the tenant                                   |
+| `secret`                  |          | Key for the digests that browsers get to see. Set it.                             |
+| `payload_cache_size`      | 256      | Serialized datasets kept in memory. They are keyed by version and never outdated. |
+| `max_concurrent_loads`    | 8        | Loaders running at the same time. Keep it below the size of your connection pool. |
+| `poll_interval`           | 1.0      | Seconds between looks at the version table                                        |
+| `heartbeat_interval`      | 20.0     | Seconds between messages on idle connections                                      |
+| `reauthenticate_interval` | 60.0     | Seconds until the credentials of a connection are checked again                   |
+| `on_event`                |          | Receives every metric                                                             |
+
+**After restoring a database backup**, call `await sync.rotate_epoch()`. Revisions would otherwise repeat with
+different content, and clients could not tell.

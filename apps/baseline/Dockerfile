@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Halden without Synclith: frontend and backend in one image, one port, one origin.
+# Build from the repository root: docker build -f apps/baseline/Dockerfile .
+
+FROM node:24-alpine AS web
+WORKDIR /src
+COPY package.json package-lock.json ./
+COPY packages/client/package.json packages/client/
+COPY apps/shared/ui/package.json apps/shared/ui/
+COPY apps/baseline/web/package.json apps/baseline/web/
+# npm needs every workspace of the lockfile to exist.
+COPY apps/optimized/web/package.json apps/optimized/web/
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY apps/shared apps/shared
+COPY apps/baseline/web apps/baseline/web
+RUN npm run build -w @halden/baseline-web
+
+FROM python:3.13-slim AS server
+WORKDIR /src
+RUN python -m venv /venv
+COPY apps/shared/backend/requirements.lock ./
+RUN /venv/bin/pip install --no-cache-dir --disable-pip-version-check -r requirements.lock
+COPY apps/shared/backend apps/shared/backend
+RUN /venv/bin/pip install --no-cache-dir --disable-pip-version-check --no-deps ./apps/shared/backend \
+  && /venv/bin/pip uninstall --yes pip
+
+FROM python:3.13-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/venv/bin:$PATH \
+    PORT=8000 DATABASE_PATH=/data/halden.db STATIC_DIR=/app/static
+RUN useradd --system --uid 10001 --home-dir /app app && install -d -o app /data
+WORKDIR /app
+# Health checks run inside the container, and the base image has neither curl nor wget.
+COPY --from=busybox:1.37-musl /bin/busybox /usr/local/bin/wget
+COPY --from=server /venv /venv
+COPY --from=web /src/apps/baseline/web/dist static
+COPY apps/baseline/server/main.py main.py
+USER app
+VOLUME /data
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --start-interval=1s \
+  CMD wget -q -O /dev/null http://127.0.0.1:$PORT/healthz || exit 1
+# One worker: SQLite and the visitors' workspaces live in this container. "exec" makes
+# uvicorn receive SIGTERM directly, so connections are closed properly on shutdown.
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 5"]

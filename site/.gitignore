@@ -1,0 +1,5 @@
+.vitepress/cache/
+.vitepress/dist/
+# Copied from /docs and /brand by scripts/sync-docs.mjs
+/docs/
+/public/

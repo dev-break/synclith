@@ -1,0 +1,44 @@
+{
+  "$comment": "Shared by the TypeScript and Python test suites so that both sides parse and order version stamps identically.",
+  "valid": [
+    { "stamp": "k3v9x2ab.1.0.0", "epoch": "k3v9x2ab", "schema": 1, "scope": "0", "revision": 0 },
+    {
+      "stamp": "k3v9x2ab.12.7f3a2c19d04be581.42",
+      "epoch": "k3v9x2ab",
+      "schema": 12,
+      "scope": "7f3a2c19d04be581",
+      "revision": 42
+    },
+    {
+      "stamp": "a.1.f.999999999999999",
+      "epoch": "a",
+      "schema": 1,
+      "scope": "f",
+      "revision": 999999999999999
+    }
+  ],
+  "invalid": [
+    "",
+    "k3v9x2ab",
+    "k3v9x2ab.1.0",
+    "k3v9x2ab.1.0.-1",
+    "k3v9x2ab.1.0.1.5",
+    "K3V9.1.0.1",
+    "k3v9x2ab.x.0.1",
+    "k3v9x2ab.1.xyz.1",
+    " k3v9x2ab.1.0.1",
+    "k3v9x2ab.1.0.1\n",
+    "k3v9x2ab.1.0.9999999999999999",
+    null,
+    42,
+    {}
+  ],
+  "relations": [
+    { "a": "e1.1.0.5", "b": "e1.1.0.5", "relation": "same" },
+    { "a": "e1.1.0.6", "b": "e1.1.0.5", "relation": "newer" },
+    { "a": "e1.1.0.9", "b": "e1.1.0.10", "relation": "older" },
+    { "a": "e2.1.0.1", "b": "e1.1.0.9", "relation": "incomparable" },
+    { "a": "e1.2.0.9", "b": "e1.1.0.9", "relation": "incomparable" },
+    { "a": "e1.1.aa.9", "b": "e1.1.bb.9", "relation": "incomparable" }
+  ]
+}

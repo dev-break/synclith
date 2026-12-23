@@ -1,0 +1,7 @@
+# Rules for the demo applications and benchmarks. The library has its own configuration.
+extend = "packages/server/pyproject.toml"
+
+[lint.per-file-ignores]
+"apps/**" = ["S101", "S608"]
+"apps/shared/backend/halden/seed/__init__.py" = ["E501", "S101"]
+"benchmarks/**" = ["S"]

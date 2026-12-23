@@ -1,0 +1,31 @@
+name: Bug report
+description: Something behaves differently from the documentation
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got instead.
+    validations: { required: true }
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can it be reproduced?
+      description: A failing test is ideal. A short script or a list of steps works as well.
+    validations: { required: true }
+  - type: textarea
+    id: events
+    attributes:
+      label: Client events
+      description: >-
+        For synchronization problems, the output of
+        `client.onEvent((event) => console.log(JSON.stringify(event)))` around the moment it
+        happens. Dataset names and versions are included, data is not.
+      render: json
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: synclith (npm) 1.0.0, synclith (PyPI) 1.0.0, Vue 3.5, Python 3.13, PostgreSQL 17, Chrome 140
+    validations: { required: true }

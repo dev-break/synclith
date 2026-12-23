@@ -1,0 +1,22 @@
+{
+  "name": "@synclith/site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Website and documentation of Synclith, https://synclith.devbreak.dev",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-docs.mjs",
+    "dev": "npm run sync && vitepress dev",
+    "build": "npm run sync && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/geologica": "5.3.1",
+    "@fontsource-variable/golos-text": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "mermaid": "13.0.0",
+    "vitepress": "2.0.0-alpha.21",
+    "vue": "3.5.48"
+  }
+}

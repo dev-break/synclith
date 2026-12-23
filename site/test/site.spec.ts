@@ -1,0 +1,220 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+const TITLES = {
+  en: 'Reference data. Always in sync.',
+  ru: 'Справочники всегда актуальны',
+  kk: 'Анықтамалықтар әрқашан өзекті',
+};
+
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+test.describe('language', () => {
+  for (const [locale, language, path] of [
+    ['en-US', 'en', '/'],
+    ['ru-RU', 'ru', '/ru/'],
+    ['kk-KZ', 'kk', '/kk/'],
+    ['de-DE', 'en', '/'],
+  ] as const) {
+    test(`a browser in ${locale} gets ${language}`, async ({ browser, baseURL }) => {
+      const context = await browser.newContext({ locale, baseURL: baseURL! });
+      const page = await context.newPage();
+      await page.goto('/');
+      await expect(heading(page)).toHaveText(TITLES[language]);
+      expect(new URL(page.url()).pathname).toBe(path);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await context.close();
+    });
+  }
+
+  test('the first supported language in the list of the browser wins', async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'languages', { get: () => ['fr-FR', 'kk-KZ', 'ru', 'en'] }),
+    );
+    await page.goto('/');
+    await expect(heading(page)).toHaveText(TITLES.kk);
+  });
+
+  test('deep links keep their page, query and section', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ locale: 'ru-RU', baseURL: baseURL! });
+    const page = await context.newPage();
+    await page.goto('/docs/security?from=mail#contexts');
+    await expect(heading(page)).toContainText('Безопасность');
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
+      '/ru/docs/security?from=mail',
+    );
+    await expect(page.locator('#contexts')).toBeInViewport();
+    await context.close();
+  });
+
+  test('a language in the address is respected', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ locale: 'ru-RU', baseURL: baseURL! });
+    const page = await context.newPage();
+    await page.goto('/kk/docs/client');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kk');
+    await context.close();
+  });
+
+  test('the choice in the menu is remembered', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ locale: 'ru-RU', baseURL: baseURL! });
+    const page = await context.newPage();
+    await page.goto('/docs/client');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await page.getByRole('button', { name: 'Сменить язык' }).first().hover();
+    await page.getByRole('link', { name: 'English' }).first().click();
+    await expect(page).toHaveURL(/^[^/]+\/\/[^/]+\/docs\/client/);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.goto('/');
+    await expect(heading(page)).toHaveText(TITLES.en);
+    await context.close();
+  });
+});
+
+test.describe('live stage', () => {
+  const open = async (page: Page) => {
+    await page.goto('/');
+    await page.locator('.stage').scrollIntoViewIfNeeded();
+    const tabs = page.locator('.stage article');
+    // The page arrives with everything in place. Wait until the real thing has started.
+    await expect(page.locator('.story')).toContainText('Tab 2 takes the result', {
+      timeout: 10_000,
+    });
+    await expect(tabs.nth(0)).toContainText('Up to date', { timeout: 10_000 });
+    await expect(tabs.nth(1)).toContainText('Up to date', { timeout: 10_000 });
+    return tabs;
+  };
+  const pick = (page: Page, list: string, value: string) =>
+    page.getByRole('radiogroup', { name: list }).getByRole('radio', { name: value }).check();
+
+  test('a change reaches both tabs with one request', async ({ page }) => {
+    const tabs = await open(page);
+    const cost = page.locator('.cost');
+    await expect(cost).toHaveText('Requests: 1. Downloaded: 3 of 3 values.');
+    await pick(page, 'Payment term', '45 days');
+    await expect(tabs.nth(0)).toContainText('45 days');
+    await expect(tabs.nth(1)).toContainText('45 days');
+    await expect(cost).toHaveText('Requests: 1. Downloaded: 1 of 3 values.');
+    await expect(page.locator('.story li p')).toHaveText([
+      'On the server, “Payment term” is now 45 days.',
+      'The server tells both tabs that there is version 2.',
+      'Tab 1 downloads only what has changed.',
+      'Tab 2 takes the result from the other tab, without a request.',
+    ]);
+  });
+
+  test('changes in quick succession make one story', async ({ page }) => {
+    const tabs = await open(page);
+    await pick(page, 'Tax rate', '24%');
+    await page.waitForTimeout(900);
+    await pick(page, 'Discount', '15%');
+    for (const tab of [tabs.nth(0), tabs.nth(1)]) {
+      await expect(tab).toContainText('24%');
+      await expect(tab).toContainText('15%');
+      await expect(tab).toContainText('Up to date');
+    }
+    const steps = page.locator('.story li p');
+    await expect(steps.first()).toHaveText('On the server, “Discount” is now 15%.');
+    await expect(steps).toHaveCount(4);
+  });
+
+  test('a change made while disconnected arrives after reconnecting', async ({ page }) => {
+    const tabs = await open(page);
+    const connection = page.getByRole('switch', { name: 'Connection' });
+    const icon = page.locator('.broken-link');
+    await expect(icon).toHaveCSS('opacity', '0');
+    await connection.click();
+    await expect(connection).not.toBeChecked();
+    await expect(icon).toHaveCSS('opacity', '1');
+    await expect(tabs.nth(0)).toContainText('No connection');
+    await pick(page, 'Discount', '10%');
+    await expect(page.locator('.story')).toContainText('cannot hear about it yet');
+    await page.waitForTimeout(1500);
+    await expect(tabs.nth(0)).toContainText('5%');
+    await connection.click();
+    await expect(icon).toHaveCSS('opacity', '0');
+    await expect(tabs.nth(0)).toContainText('10%');
+    await expect(tabs.nth(1)).toContainText('10%');
+  });
+
+  test('a reloaded tab shows its cache without downloading', async ({ page }) => {
+    const tabs = await open(page);
+    // Any interaction cancels the change that is shown to visitors who only watch.
+    await page.getByRole('button', { name: 'Reload tab 1' }).click();
+    await expect(tabs.nth(0)).toContainText('20%');
+    await expect(page.locator('.story')).toContainText('Nothing has changed');
+    await expect(page.locator('.cost')).toHaveText('Requests: 1. Downloaded: 0 of 3 values.');
+  });
+});
+
+test('the comparison shows what was measured', async ({ page, request }) => {
+  await page.goto('/');
+  const race = page.locator('.race');
+  await race.getByLabel('Network').selectOption({ label: 'Office, HTTP/1.1' });
+  await race.getByLabel('Situation').selectOption({ label: 'First visit' });
+  await expect(race).toContainText('hardly a difference');
+  await expect(race.locator('.without dd').first()).toHaveText('15');
+  await expect(race.locator('.with dd').first()).toHaveText('1');
+  expect((await request.get('/docs/benchmarks')).ok()).toBe(true);
+});
+
+test('every icon the pages refer to exists', async ({ page, request }) => {
+  await page.goto('/ru/');
+  const icons = await page
+    .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href')!));
+  expect(icons).toEqual(['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png']);
+  for (const icon of icons) {
+    expect((await request.get(icon)).headers()['content-type']).toMatch(/^image\//);
+  }
+});
+
+test('diagrams are drawn', async ({ page }) => {
+  await page.goto('/docs/architecture');
+  await expect(page.locator('.diagram svg')).toContainText('IndexedDB', { timeout: 15_000 });
+});
+
+test('search finds pages in the current language', async ({ page }) => {
+  await page.goto('/ru/docs/client');
+  await page.getByRole('button', { name: 'Поиск' }).first().click();
+  await page.getByRole('searchbox').fill('вкладки');
+  await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible();
+});
+
+const PAGES = ['', 'docs/getting-started', 'docs/client', 'docs/architecture', 'docs/benchmarks'];
+for (const language of ['en', 'ru', 'kk'] as const) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`pages in ${language}, ${colorScheme}: no errors, no violations, no overflow`, async ({
+      browser,
+      baseURL,
+    }) => {
+      const context = await browser.newContext({
+        colorScheme,
+        locale: 'en-US',
+        reducedMotion: 'reduce',
+        baseURL: baseURL!,
+      });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+      for (const path of PAGES) {
+        await page.goto(`/${language === 'en' ? '' : `${language}/`}${path}`);
+        await expect(heading(page)).toBeVisible();
+        if (path.endsWith('architecture')) await expect(page.locator('.diagram svg')).toBeVisible();
+        const { violations } = await new AxeBuilder({ page }).exclude('.diagram').analyze();
+        expect(violations.map(({ id, nodes }) => [path, id, nodes[0]?.html])).toEqual([]);
+        for (const width of [360, 768, 1440]) {
+          await page.setViewportSize({ width, height: 800 });
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          expect(overflow, `${path} at ${width}px`).toBe(0);
+        }
+      }
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
+}

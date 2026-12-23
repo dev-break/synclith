@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "halden"
+version = "0.0.0"
+description = "Shared backend of the Synclith demo applications. Not published."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "sqlalchemy>=2.0",
+  "uvicorn[standard]>=0.32",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["halden"]
+
+[tool.ruff]
+extend = "../../../packages/server/pyproject.toml"
+
+[tool.ruff.lint.per-file-ignores]
+"halden/seed/__init__.py" = ["E501"]
+"halden/**" = ["S101", "S608"]

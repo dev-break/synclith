@@ -1,0 +1,36 @@
+# Both demo applications and the website: docker compose up --build
+services:
+  baseline:
+    build:
+      context: .
+      dockerfile: apps/baseline/Dockerfile
+    ports:
+      - '${BASELINE_PORT:-8080}:8000'
+    environment:
+      COUNTERPART_URL: http://localhost:${OPTIMIZED_PORT:-8081}
+      SIMULATED_LATENCY_MS: ${SIMULATED_LATENCY_MS:-0}
+    volumes:
+      - baseline-data:/data
+
+  optimized:
+    build:
+      context: .
+      dockerfile: apps/optimized/Dockerfile
+    ports:
+      - '${OPTIMIZED_PORT:-8081}:8000'
+    environment:
+      COUNTERPART_URL: http://localhost:${BASELINE_PORT:-8080}
+      SIMULATED_LATENCY_MS: ${SIMULATED_LATENCY_MS:-0}
+    volumes:
+      - optimized-data:/data
+
+  site:
+    build:
+      context: .
+      dockerfile: site/Dockerfile
+    ports:
+      - '${SITE_PORT:-8082}:8080'
+
+volumes:
+  baseline-data:
+  optimized-data:

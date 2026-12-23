@@ -1,0 +1,14 @@
+name: Feature request
+description: Something Synclith should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem do you have?
+      description: Describe the situation in your application rather than the solution.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would solve it?
