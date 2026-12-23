@@ -40,6 +40,7 @@ app.mount("/api/synclith", create_app(sync, authenticate=current_user))
 
 Documentation:
 
+- [Website and live demonstration](https://synclith.devbreak.dev)
 - [Getting started](https://github.com/dev-break/synclith/blob/main/docs/getting-started.md)
 - [Server guide](https://github.com/dev-break/synclith/blob/main/docs/server.md)
 - [How consistency is guaranteed](https://github.com/dev-break/synclith/blob/main/docs/consistency.md)

@@ -66,8 +66,6 @@ hardly any. [All results, the method, and how to repeat it](docs/benchmarks.md)
 
 ## Quick start
 
-> The packages have not been published yet. [Install them from a checkout](docs/getting-started.md) for now.
-
 ### Server
 
 ```bash

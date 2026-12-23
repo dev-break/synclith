@@ -40,6 +40,7 @@ await reference.activate(contextKey);
 const { data: countries, isReady } = useDataset('countries', []);
 ```
 
+- [Website and live demonstration](https://synclith.devbreak.dev)
 - [Getting started](https://github.com/dev-break/synclith/blob/main/docs/getting-started.md)
 - [Client guide](https://github.com/dev-break/synclith/blob/main/docs/client.md)
 - [How consistency is guaranteed](https://github.com/dev-break/synclith/blob/main/docs/consistency.md)
