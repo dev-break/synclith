@@ -168,9 +168,12 @@ jobs:
   sonarqube:
     name: SonarQube
     needs: [client, server]
-    # The Community Build knows one branch only. An analysis of a pull request would replace
-    # that of main.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Pull requests from forks and from Dependabot have no access to the secrets. They are
+    # analyzed once they are in main.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -190,9 +193,12 @@ jobs:
         run: echo "version=$(node -p "require('./packages/client/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: SonarSource/sonarqube-scan-action@v9.0.0
         with:
-          # Fails if the quality gate does.
+          # Fails if the quality gate does. The Community Branch Plugin on the server recognizes
+          # branches and pull requests by itself. It only needs to know the real commit, because
+          # GitHub checks out a merge that exists nowhere else.
           args: >
             -Dsonar.projectVersion=${{ steps.package.outputs.version }}
+            -Dsonar.scm.revision=${{ github.event.pull_request.head.sha || github.sha }}
             -Dsonar.qualitygate.wait=true
         env:
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
