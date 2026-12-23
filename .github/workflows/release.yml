@@ -1,5 +1,6 @@
-# Publishes the libraries. Started by hand only. The registries have to be configured for
-# trusted publishing first, see docs/releasing.md.
+# Publishes the libraries, then creates the tag and the release on GitHub. Started by hand
+# only. The registries have to be configured for trusted publishing first, see
+# docs/releasing.md.
 name: Release
 
 on:
@@ -9,9 +10,9 @@ on:
         description: Type the version to publish. It has to match both packages.
         required: true
       registry:
-        description: Where to publish
+        description: Where to publish. "github" only creates the release, for a version that is already published.
         type: choice
-        options: [both, npm, pypi]
+        options: [both, npm, pypi, github]
         default: both
 
 permissions:
@@ -29,10 +30,14 @@ jobs:
           test "$(node -p "require('./packages/client/package.json').version")" = "$VERSION"
           grep -qx "version = \"$VERSION\"" packages/server/pyproject.toml
           grep -qx "__version__ = \"$VERSION\"" packages/server/src/synclith/__init__.py
+      - name: Look for the version in the changelog
+        env:
+          VERSION: ${{ inputs.confirm }}
+        run: node scripts/release-notes.mjs "$VERSION"
 
   npm:
     needs: verify
-    if: inputs.registry != 'pypi'
+    if: inputs.registry == 'both' || inputs.registry == 'npm'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -50,7 +55,7 @@ jobs:
 
   pypi:
     needs: verify
-    if: inputs.registry != 'npm'
+    if: inputs.registry == 'both' || inputs.registry == 'pypi'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -65,3 +70,25 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: packages/server/dist
+
+  github:
+    needs: [verify, npm, pypi]
+    # A registry that was not chosen is skipped, which is fine. One that failed is not.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.confirm }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION exists already, for example because the other registry came first."
+            exit 0
+          fi
+          node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"
+          case "$VERSION" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "v$VERSION" "$kind" --target "$GITHUB_SHA" --title "Synclith $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

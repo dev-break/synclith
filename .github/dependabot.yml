@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    directories: [/, /site]
     schedule: { interval: monthly }
     groups:
       development: { dependency-type: development }
@@ -12,5 +12,7 @@ updates:
     directory: /
     schedule: { interval: monthly }
   - package-ecosystem: docker
-    directories: [/apps/baseline, /apps/optimized]
+    directories: [/apps/baseline, /apps/optimized, /site]
     schedule: { interval: monthly }
+    groups:
+      images: { patterns: ['*'] }

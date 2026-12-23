@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "synclith"
-version = "1.0.0"
+version = "1.0.1"
 description = "Reference data, always in sync. Versioning, freshness checks and push notifications for reference data in Python web applications."
 readme = "README.md"
 license = "MIT"
@@ -54,8 +54,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/dev-break/synclith"
-Documentation = "https://github.com/dev-break/synclith/tree/main/docs"
+Homepage = "https://synclith.devbreak.dev"
+Documentation = "https://synclith.devbreak.dev/docs/getting-started"
+Repository = "https://github.com/dev-break/synclith"
 Issues = "https://github.com/dev-break/synclith/issues"
 Changelog = "https://github.com/dev-break/synclith/blob/main/CHANGELOG.md"
 

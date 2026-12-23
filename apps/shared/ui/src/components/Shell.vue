@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useApp } from '../app-state.js';
 import { ROLE_TITLES } from '../types.js';
+import Packages from './Packages.vue';
 import StatusText from './StatusText.vue';
 
 const app = useApp();
@@ -53,6 +54,7 @@ const counterpart = gateway.mode === 'optimized' ? 'baseline' : 'Synclith';
       <p class="muted">Loading reference data</p>
       <div v-for="row in 9" :key="row" class="row"></div>
     </main>
+    <footer><Packages /></footer>
   </div>
 </template>
 
@@ -186,8 +188,21 @@ nav a.active {
 }
 
 main {
+  flex: 1;
+  width: 100%;
   max-width: 1440px;
   padding: 20px 24px 48px;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+footer {
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
 }
 
 .skeleton .row {
@@ -238,6 +253,10 @@ main {
 
   main {
     padding: 16px 16px 40px;
+  }
+
+  footer {
+    padding: 14px 16px;
   }
 }
 </style>

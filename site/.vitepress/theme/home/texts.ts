@@ -6,6 +6,7 @@ export interface HomeTexts {
   lead: string;
   start: string;
   facts: string;
+  packages: { copy: string; copied: string };
   stage: {
     title: string;
     hint: string;
@@ -69,9 +70,10 @@ const trouble = (rows: [string, string][]): HomeTexts['trouble']['rows'] =>
 export const TEXTS: Record<Language, HomeTexts> = {
   en: {
     title: 'Reference data. Always in sync.',
-    lead: 'Synclith is an open-source library that keeps countries, tax rates, statuses and other reference lists in the browser. They appear at once, and update by themselves when somebody changes them.',
+    lead: 'Synclith is an open-source library that keeps reference data in the browser: any data that almost every screen needs and that rarely changes. It appears at once, and updates by itself when somebody changes it.',
     start: 'Get started',
     facts: 'TypeScript and Vue in the browser, Python on the server. MIT license.',
+    packages: { copy: 'Copy “{command}”', copied: 'Copied' },
     stage: {
       title: 'Change a value on the server',
       hint: 'Pick another value and watch it reach both tabs. Then try the same without a connection.',
@@ -205,9 +207,10 @@ export const TEXTS: Record<Language, HomeTexts> = {
   },
   ru: {
     title: 'Справочники всегда актуальны',
-    lead: 'Synclith — открытая библиотека, которая хранит страны, налоговые ставки, статусы и другие справочники в браузере. Они появляются сразу и обновляются сами, когда их кто-то изменил.',
+    lead: 'Synclith — открытая библиотека, которая хранит в браузере любые справочники: данные, которые нужны почти на каждом экране и редко меняются. Они появляются сразу, а после изменений обновляются сами.',
     start: 'Начать',
     facts: 'TypeScript и Vue в браузере, Python на сервере. Лицензия MIT.',
+    packages: { copy: 'Скопировать «{command}»', copied: 'Скопировано' },
     stage: {
       title: 'Измените значение на сервере',
       hint: 'Выберите другое значение и посмотрите, как оно дойдёт до обеих вкладок. Потом сделайте то же без связи.',
@@ -338,9 +341,10 @@ export const TEXTS: Record<Language, HomeTexts> = {
   },
   kk: {
     title: 'Анықтамалықтар әрқашан өзекті',
-    lead: 'Synclith — елдерді, салық мөлшерлемелерін, мәртебелерді және басқа анықтамалықтарды браузерде сақтайтын ашық кодты кітапхана. Олар бірден көрінеді, ал біреу өзгертсе, өздігінен жаңарады.',
+    lead: 'Synclith — кез келген анықтамалықты, яғни барлық дерлік экранға керек, бірақ сирек өзгеретін деректерді браузерде сақтайтын ашық кодты кітапхана. Олар бірден көрінеді, ал біреу өзгертсе, өздігінен жаңарады.',
     start: 'Бастау',
     facts: 'Браузерде TypeScript пен Vue, серверде Python. MIT лицензиясы.',
+    packages: { copy: '«{command}» көшіру', copied: 'Көшірілді' },
     stage: {
       title: 'Сервердегі мәнді өзгертіп көріңіз',
       hint: 'Басқа мәнді таңдап, оның екі қойындыға қалай жететінін бақылаңыз. Содан кейін мұны байланыссыз қайталап көріңіз.',

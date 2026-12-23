@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../api.js';
 import { useApp } from '../app-state.js';
+import Packages from '../components/Packages.vue';
 
 const app = useApp();
 const users = ref<{ id: string; name: string; organization: string }[]>([]);
@@ -51,6 +52,7 @@ onMounted(load);
       <p class="muted small">
         No password is needed. Companies, people and tax rates are invented.
       </p>
+      <Packages />
     </div>
   </main>
 </template>

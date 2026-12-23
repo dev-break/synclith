@@ -1,6 +1,6 @@
 {
   "name": "synclith",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Reference data, always in sync. Persistent caching, versioned revalidation and push updates for reference data in web applications.",
   "keywords": [
     "reference-data",
@@ -15,7 +15,7 @@
   ],
   "license": "MIT",
   "author": "DevBreak",
-  "homepage": "https://github.com/dev-break/synclith#readme",
+  "homepage": "https://synclith.devbreak.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dev-break/synclith.git",

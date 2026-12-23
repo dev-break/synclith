@@ -1,9 +1,9 @@
 # Synclith
 
-**Synclith caches reference data in the browser and keeps it in sync with the server.** Reference data means the lists that
-almost every screen needs: countries, currencies, tax rates, statuses, categories.
+**Synclith caches reference data in the browser and keeps it in sync with the server.** Reference data is any
+data that almost every screen needs and that rarely changes.
 
-This is the package for the server. It gives every list a version, tells browsers which of their copies are outdated, and
+This is the package for the server. It gives every dataset a version, tells browsers which of their copies are outdated, and
 notifies them about committed changes.
 
 The core needs only the standard library. Modules for SQLAlchemy, Starlette and FastAPI are included. In the browser, use
@@ -40,6 +40,7 @@ app.mount("/api/synclith", create_app(sync, authenticate=current_user))
 
 Documentation:
 
+- [Website and live demonstration](https://synclith.devbreak.dev)
 - [Getting started](https://github.com/dev-break/synclith/blob/main/docs/getting-started.md)
 - [Server guide](https://github.com/dev-break/synclith/blob/main/docs/server.md)
 - [How consistency is guaranteed](https://github.com/dev-break/synclith/blob/main/docs/consistency.md)
