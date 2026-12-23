@@ -12,7 +12,7 @@ This has been done. It is only needed again if the workflow is renamed or moves 
    published through it within two days.
 2. **PyPI:** add a pending trusted publisher for the project `synclith`, this repository, `release.yml` and the environment
    `pypi`.
-3. **GitHub:** the environments `npm` and `pypi` appear with the first run. Anyone with write access can publish, so
+3. **GitHub:** the environments `npm` and `pypi` only accept the branch `main`. Anyone with write access can publish, so
    require a reviewer for both as soon as more people have it.
 
 No tokens have to be stored.

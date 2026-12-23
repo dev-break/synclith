@@ -81,6 +81,16 @@ Tests of the site run against its production build:
 npm run build --prefix site && npx playwright test -c site/playwright.config.ts
 ```
 
+## Branches
+
+The name of a branch says what it is for:
+
+- `feature/…` for everything new, including documentation and tools, for example `feature/svelte-bindings`
+- `bugfix/…` for corrections, for example `bugfix/late-answers`
+
+GitHub refuses other names in this repository. Only `main` and the branches of Dependabot are exempt. Changes reach `main`
+through pull requests, which are squashed: the title becomes the commit message.
+
 ## Expectations
 
 - A synchronization bug is fixed together with a test that fails without the fix. Most races can
