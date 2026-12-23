@@ -159,6 +159,23 @@ test('the comparison shows what was measured', async ({ page, request }) => {
   expect((await request.get('/docs/benchmarks')).ok()).toBe(true);
 });
 
+test('the packages can be copied and lead to their registries', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  const packages = page.locator('.packages');
+  await expect(packages.getByRole('link', { name: /^npm \d+\.\d+\.\d+$/ })).toHaveAttribute(
+    'href',
+    'https://www.npmjs.com/package/synclith',
+  );
+  await expect(packages.getByRole('link', { name: /^PyPI \d+\.\d+\.\d+$/ })).toHaveAttribute(
+    'href',
+    'https://pypi.org/project/synclith/',
+  );
+  await page.getByRole('button', { name: 'Copy “pip install synclith”' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toHaveCount(1);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('pip install synclith');
+});
+
 test('every icon the pages refer to exists', async ({ page, request }) => {
   await page.goto('/ru/');
   const icons = await page

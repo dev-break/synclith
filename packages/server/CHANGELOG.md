@@ -4,9 +4,17 @@ Both packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 1.0.1 - 2026-12-23
+
+First version on PyPI. The code is the same as in 1.0.0.
+
+### Changed
+
+- Both packages link to the website, https://synclith.devbreak.dev
+
 ## 1.0.0 - 2026-12-23
 
-First published version.
+First version on npm.
 
 ### Fixed
 

@@ -9,7 +9,7 @@ you, unless you prefer to stay anonymous.
 
 ## Supported versions
 
-Until 1.0, only the latest minor version receives security fixes.
+The latest minor version receives security fixes.
 
 ## What counts
 

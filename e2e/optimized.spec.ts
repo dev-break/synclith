@@ -13,10 +13,18 @@ import {
 
 const SYNC = '**/api/synclith/sync';
 
+/**
+ * From now on, connections never say anything. Otherwise the versions they announce may
+ * confirm the cache before the request is sent, and then there is no request.
+ */
+const silenceEvents = (page: Page) =>
+  page.routeWebSocket('**/api/synclith/events', () => undefined);
+
 test.describe('cache', () => {
   test('a reload confirms versions with one request and downloads nothing', async ({ page }) => {
     await signIn(page);
     await inSync(page);
+    await silenceEvents(page);
     const requests = watchReference(page);
     const [response] = await Promise.all([page.waitForResponse(SYNC), page.reload()]);
     await inSync(page);
@@ -35,7 +43,7 @@ test.describe('cache', () => {
       await gate;
       await route.continue();
     });
-    await page.routeWebSocket('**/api/synclith/events', () => undefined);
+    await silenceEvents(page);
     await page.reload();
     await expect(page.getByRole('cell', { name: 'Granite & Pine' }).first()).toBeVisible();
     await expect(page.getByText('Verifying reference data')).toBeVisible();
@@ -47,6 +55,7 @@ test.describe('cache', () => {
     await signIn(page);
     await inSync(page);
     await page.getByRole('button', { name: 'Sign out' }).click();
+    await silenceEvents(page);
     const requests = watchReference(page);
     await page.getByRole('button', { name: /Ines Duarte/ }).click();
     await expect(page.getByText('HN-2026-0046')).toBeVisible();

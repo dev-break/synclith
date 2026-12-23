@@ -3,10 +3,6 @@
 В этом руководстве Synclith добавляется в приложение на FastAPI с SQLAlchemy и фронтендом на Vue. С каждой
 стороны достаточно одного файла.
 
-> Пакеты пока не опубликованы. До публикации устанавливайте их из копии репозитория:
-> `pip install "./packages/server[fastapi,sqlalchemy]"`, а для клиента `npm run build:client` и затем
-> `npm install ./packages/client`.
-
 ## Сервер {#server}
 
 ```bash
