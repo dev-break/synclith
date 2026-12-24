@@ -162,6 +162,8 @@ class Synclith(Generic[P]):
         if audit_interval > 0:
             self._check_audits(repair=audit_repair)
         self._loading: dict[PayloadKey, asyncio.Task[bytes]] = {}
+        # Registrations of datasets whose loader has not returned to an audit in time.
+        self._stuck: set[int] = set()
         self._load_slots = asyncio.Semaphore(max_concurrent_loads)
         self._hub: Hub[P] = Hub(
             self,
@@ -458,8 +460,7 @@ class Synclith(Generic[P]):
 
     def _finish_load(self, key: PayloadKey, task: asyncio.Task[bytes]) -> None:
         self._loading.pop(key, None)
-        if not task.cancelled():
-            task.exception()  # Mark as retrieved even if every waiting client went away.
+        _retrieve(task)
 
     async def _load(self, item: _Resolved[P], key: PayloadKey) -> bytes:
         data = await self._run_loader(item)
@@ -595,9 +596,10 @@ class Synclith(Generic[P]):
         if repair and found:
             # The protocol of stores does not ask for it, see _check_audits().
             bump_alone = getattr(self.store, "bump_alone")  # noqa: B009
-            await bump_alone(
-                {(partition_key(item.view.partition), item.dataset.name) for item in found}
-            )
+            async with asyncio.timeout(READ_TIMEOUT):
+                await bump_alone(
+                    {(partition_key(item.view.partition), item.dataset.name) for item in found}
+                )
             self.nudge()
         return [item.copy_view() for item in found]
 
@@ -610,20 +612,27 @@ class Synclith(Generic[P]):
 
     async def _load_for_audit(self, item: _Resolved[P]) -> bytes | None:
         """Call the loader. A failure is counted and logged as always, and nothing else."""
-        # In a task of its own. If the loader is cancelled, for whatever reason, the audit must
-        # not be.
-        task = asyncio.create_task(self._run_loader(item))
-        try:
-            await asyncio.wait({task}, timeout=AUDIT_LOAD_TIMEOUT)
-        finally:
-            is_done = task.done()
-            task.cancel()
-        if is_done and not task.cancelled():
-            return None if task.exception() else task.result()
-        self.metrics.record("load_failures", dataset=item.dataset.name)
+        name, registration = item.dataset.name, item.dataset.registration
+        # Each call that does not return keeps a slot and maybe a thread. With another one for
+        # every audit, nothing could be loaded any more after a while.
+        if registration not in self._stuck:
+            # In a task of its own. If the loader is cancelled, for whatever reason, the audit
+            # must not be.
+            task = asyncio.create_task(self._run_loader(item))
+            task.add_done_callback(_retrieve)
+            try:
+                await asyncio.wait({task}, timeout=AUDIT_LOAD_TIMEOUT)
+            except asyncio.CancelledError:
+                task.cancel()
+                raise
+            if not task.done():
+                self._stuck.add(registration)
+                task.add_done_callback(lambda _: self._stuck.discard(registration))
+            elif not task.cancelled():
+                return None if task.exception() else task.result()
+        self.metrics.record("load_failures", dataset=name)
         logger.error(
-            "Loading reference dataset %r for an audit was cancelled or took too long",
-            item.dataset.name,
+            "Loading reference dataset %r for an audit was cancelled or takes too long", name
         )
         return None
 
@@ -714,6 +723,12 @@ class Synclith(Generic[P]):
         epoch = await self.store.rotate_epoch()
         self.nudge()
         return epoch
+
+
+def _retrieve(task: asyncio.Task[Any]) -> None:
+    """Mark an exception as retrieved, even if everybody who waited for it has gone away."""
+    if not task.cancelled():
+        task.exception()
 
 
 def _canonical(value: Any) -> Any:

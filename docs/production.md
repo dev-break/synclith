@@ -38,7 +38,8 @@ location /api/synclith/ {
   and proxy.
 - **Load after a change.** Every connected client downloads the change. The server loads it once and sends it
   from memory. With thousands of clients, set `notificationJitterMs` to spread the requests.
-- **Database.** One small query per second and process while clients are connected.
+- **Database.** One small query per second and process while clients are connected. Audits also call the loaders for everything in
+  memory, once per interval in each process.
 - **Memory.** `payload_cache_size` times the size of a dataset, at most. With many tenants, the number of versions
   in use grows with them.
 

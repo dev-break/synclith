@@ -7,8 +7,8 @@
 | Client, `packages/client/test`       | 196   | Engine, storage, tabs, channel, transport, and the real Python server                         |
 | Vue, `packages/vue/test`             | 12    | Composables, rendering on a server, Pinia, Vuex                                               |
 | React, `packages/react/test`         | 14    | Hooks, strict mode, hydration, hidden content, Redux, Zustand                                 |
-| Python, `packages/server/tests`      | 270   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes           |
-| Node.js, `packages/server-node/test` | 325   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`               |
+| Python, `packages/server/tests`      | 276   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes           |
+| Node.js, `packages/server-node/test` | 330   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`               |
 | Conformance, `conformance/test`      | 263   | Every server against the protocol, every client with every server, a shared database          |
 | Browser, `e2e`                       | 245   | Both demo applications, and the examples in all combinations, in Chromium, Firefox and WebKit |
 
@@ -66,8 +66,8 @@ React 18.0 and 19. Last complete run by hand on 2026-12-24, on macOS with an App
 | Suite                                                    | Result                        |
 | -------------------------------------------------------- | ----------------------------- |
 | Client, Vue and React, Node.js 24.21                     | 196, 12, 14 passed            |
-| Node.js server, SQLite and PostgreSQL 17                 | 325 passed                    |
-| Python server, Python 3.13, SQLite and PostgreSQL 17     | 268 passed, 2 skipped¹        |
+| Node.js server, SQLite and PostgreSQL 17                 | 330 passed                    |
+| Python server, Python 3.13, SQLite and PostgreSQL 17     | 274 passed, 2 skipped¹        |
 | Conformance, SQLite and PostgreSQL 17                    | 263 passed                    |
 | Browser, Chromium 161, Firefox 162, WebKit 27.2          | 99, 73, 73 passed             |
 | Accessibility (axe), all pages of both demo applications | no violations                 |

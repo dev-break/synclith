@@ -131,15 +131,15 @@ or the operation waits for the change and is then refused. There is no gap betwe
 
 ## Guarantees
 
-| Guarantee                                                                                                                               | Verified by                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Within an epoch, schema and scope, a tab never goes back to an older revision.                                                          | property tests, `chaos.test.ts`                          |
-| Storage never replaces a newer revision by an older one, whatever tab writes.                                                           | `storage.test.ts`                                        |
-| Every committed change that `track()`, `bump()` or a trigger has reported reaches a visible tab eventually, even without notifications. | `chaos.test.ts`, `client.test.ts`, `integration.test.ts` |
-| No notification is sent for changes that are not committed.                                                                             | `test_sqlalchemy.py`                                     |
-| A crash after a commit does not hide the change.                                                                                        | `test_processes.py`                                      |
-| Changes committed by one server process reach clients of another.                                                                       | `test_processes.py`, on PostgreSQL and SQLite            |
-| An operation accepted by `require_current()` used current data.                                                                         | `test_sqlalchemy.py`, on PostgreSQL and SQLite           |
+| Guarantee                                                                                                                                 | Verified by                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Within an epoch, schema and scope, a tab never goes back to an older revision.                                                            | property tests, `chaos.test.ts`                          |
+| Storage never replaces a newer revision by an older one, whatever tab writes.                                                             | `storage.test.ts`                                        |
+| Every committed change that `track()`, `bump()` or a trigger has reported reaches a visible tab eventually, even without notifications.   | `chaos.test.ts`, `client.test.ts`, `integration.test.ts` |
+| No notification is sent for changes that are not committed.                                                                               | `test_sqlalchemy.py`                                     |
+| A crash after a commit does not hide the change.                                                                                          | `test_processes.py`                                      |
+| Changes committed by one server process reach clients of another.                                                                         | `test_processes.py`, on PostgreSQL and SQLite            |
+| An operation accepted by `require_current()` used current data, provided that `track()`, `bump()` or a trigger has reported every change. | `test_sqlalchemy.py`, on PostgreSQL and SQLite           |
 
 ## Not guaranteed
 

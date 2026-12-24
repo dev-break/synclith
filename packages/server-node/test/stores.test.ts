@@ -291,6 +291,21 @@ describe.each(DATABASES)('version store in %s', (_name, open) => {
   });
 });
 
+describe.skipIf(!POSTGRES_URL)('PostgreSQL without connect()', () => {
+  it('can repair something as well', async () => {
+    const database = await postgres();
+    const { pool } = database;
+    const store = new PostgresVersionStore({ query: (text, values) => pool.query(text, values) });
+    const sync = build(store, database);
+    const before = await revisionOf(sync, 'countries');
+    await sync.fetch(ALICE, 'countries');
+    await database.insert(pool, 'XX', 'Unreported');
+    expect(await sync.audit({ repair: true })).toHaveLength(1);
+    expect(await revisionOf(sync, 'countries')).toBe(before + 1);
+    await database.close();
+  });
+});
+
 describe('SQLite', () => {
   it('does not announce what another transaction on the connection has not committed', async () => {
     const database = await sqlite((path) => new DatabaseSync(path))();

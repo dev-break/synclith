@@ -159,6 +159,8 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
   readonly #payloads = new Map<string, Payload<P>>();
   readonly #payloadCacheSize: number;
   readonly #loading = new Map<string, Promise<string>>();
+  /** Datasets whose loader has not returned to an audit in time. */
+  readonly #stuck = new Set<Dataset<P>>();
   readonly #slots: Slots;
   readonly #hub: Hub<P>;
 
@@ -657,7 +659,8 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
         const key = { partition: partitionKey(view.partition), dataset: dataset.name };
         keys.set(JSON.stringify(key), key);
       }
-      await this.store.bumpAlone!(inOrder([...keys.values()]));
+      const repairing = this.store.bumpAlone!(inOrder([...keys.values()]));
+      await within(READ_TIMEOUT_MS, repairing, 'The version store does not answer');
       this.nudge();
     }
     return found.map(({ view }) => copyOfView(view));
@@ -674,15 +677,22 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
 
   /** Calls the loader. A failure is counted and reported as always, and nothing else. */
   async #loadForAudit(item: ResolvedDataset<P>): Promise<string | null> {
-    const { name } = item.dataset;
-    const loading = this.#runLoader(item).catch(() => null);
-    try {
-      return await within(AUDIT_LOAD_TIMEOUT_MS, loading, `Loading "${name}" takes too long`);
-    } catch (error) {
-      this.metrics.record('load_failures', 1, { dataset: name });
-      this.report(error, `"${name}" could not be audited`);
-      return null;
+    const { dataset } = item;
+    const problem = `Loading "${dataset.name}" takes too long`;
+    // Each call that does not return keeps a slot. With another one for every audit, nothing could
+    // be loaded any more after a while.
+    if (!this.#stuck.has(dataset)) {
+      const loading = this.#runLoader(item).catch(() => null);
+      try {
+        return await within(AUDIT_LOAD_TIMEOUT_MS, loading, problem);
+      } catch {
+        this.#stuck.add(dataset);
+        void loading.then(() => this.#stuck.delete(dataset));
+      }
     }
+    this.metrics.record('load_failures', 1, { dataset: dataset.name });
+    this.report(new SynclithError(problem), `"${dataset.name}" could not be audited`);
+    return null;
   }
 
   #checkAudits(repair: boolean): void {

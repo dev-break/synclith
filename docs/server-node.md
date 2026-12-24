@@ -232,6 +232,7 @@ What to know about audits:
 - What changes with time but more slowly, such as the current date, looks like a change nobody has reported. Leave it out.
 - Regular audits call loaders outside of any request, one after the other, for every dataset, partition and scope in memory. A
   loader has to get by with its view. What a middleware keeps elsewhere, such as the current tenant, is not there.
+- A loader that takes longer than a minute counts as failed, and is not audited again until it has returned.
 - `audit()` returns what has certainly changed. Loaders that fail and audits without a result are not in the list, but in
   `onError` and in the counters.
 - To repair something, a version store of your own needs the method `bumpAlone()`.
@@ -440,7 +441,7 @@ const sync = createSynclithServer({
 | `store`                    | memory          | Where revisions live                                                                                                                 |
 | `identify`                 | required        | Stable identity of a user, including the tenant                                                                                      |
 | `secret`                   |                 | Key for the digests that browsers get to see. Set it.                                                                                |
-| `payloadCacheSize`         | 256             | Serialized datasets kept in memory. They are keyed by version and never outdated.                                                    |
+| `payloadCacheSize`         | 256             | Serialized datasets kept in memory. They are keyed by version, so a new version is always loaded.                                    |
 | `maxConcurrentLoads`       | 8               | Loaders running at the same time. Keep it below the size of your connection pool.                                                    |
 | `pollIntervalMs`           | 1000            | Time between looks at the version table                                                                                              |
 | `heartbeatIntervalMs`      | 20 000          | Time between messages on idle connections                                                                                            |

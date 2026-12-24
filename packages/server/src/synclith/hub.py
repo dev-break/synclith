@@ -254,6 +254,8 @@ class Hub(Generic[P]):
         self.connections: set[Connection[P]] = set()
         self._watcher: asyncio.Task[None] | None = None
         self._auditor: asyncio.Task[None] | None = None
+        # What the application has set up for everybody, and nothing of any request.
+        self._context = contextvars.copy_context()
         self._everybody_left = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake = asyncio.Event()
@@ -332,10 +334,10 @@ class Hub(Generic[P]):
             self._everybody_left.clear()
             return
         self._everybody_left = asyncio.Event()
-        # Without the context of whoever happens to connect first. Loaders would otherwise run
+        # Not in the context of whoever happens to connect first. Loaders would otherwise run
         # with the tenant, the trace or the session that an application keeps there.
         self._auditor = loop.create_task(
-            self._audit(), name="synclith-auditor", context=contextvars.Context()
+            self._audit(), name="synclith-auditor", context=self._context.copy()
         )
 
     async def _audit(self) -> None:

@@ -145,7 +145,7 @@ with Session.begin() as session:
 | Бекітілмеген өзгерістер туралы хабарландыру жіберілмейді.                                                                                         | `test_sqlalchemy.py`                                     |
 | Бекітуден кейін сервер құласа да, өзгеріс жасырын қалмайды.                                                                                       | `test_processes.py`                                      |
 | Бір сервер процесі бекіткен өзгерістер басқа процестің клиенттеріне жетеді.                                                                       | `test_processes.py`, PostgreSQL мен SQLite-та            |
-| `require_current()` қабылдаған операция өзекті деректерді пайдаланған.                                                                            | `test_sqlalchemy.py`, PostgreSQL мен SQLite-та           |
+| Барлық өзгерісті `track()`, `bump()` немесе триггер хабарлаған болса, `require_current()` қабылдаған операция өзекті деректерді пайдаланған.      | `test_sqlalchemy.py`, PostgreSQL мен SQLite-та           |
 
 ## Неге кепілдік берілмейді {#not-guaranteed}
 

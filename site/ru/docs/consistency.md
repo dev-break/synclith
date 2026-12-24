@@ -142,7 +142,7 @@ with Session.begin() as session:
 | О незафиксированных изменениях уведомления не отправляются.                                                                                             | `test_sqlalchemy.py`                                     |
 | Сбой после фиксации не скрывает изменение.                                                                                                              | `test_processes.py`                                      |
 | Изменения, зафиксированные одним процессом сервера, доходят до клиентов другого.                                                                        | `test_processes.py`, на PostgreSQL и SQLite              |
-| Операция, которую принял `require_current()`, использовала актуальные данные.                                                                           | `test_sqlalchemy.py`, на PostgreSQL и SQLite             |
+| Операция, которую принял `require_current()`, использовала актуальные данные, если обо всех изменениях сообщили `track()`, `bump()` или триггер.        | `test_sqlalchemy.py`, на PostgreSQL и SQLite             |
 
 ## Что не гарантируется {#not-guaranteed}
 

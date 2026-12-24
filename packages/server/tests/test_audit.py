@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import gc
 import itertools
 import json
 import time
@@ -157,6 +158,7 @@ async def test_every_view_is_audited_and_only_its_partition_repaired() -> None:
         # Rows as lists: another order of rows, and two values that were swapped.
         ('[["std",19,7],["low",5,1]]', '[["low",5,1],["std",19,7]]', False),
         ('[["std",19,7],["low",5,1]]', '[["std",7,19],["low",5,1]]', True),
+        ('[["KZ",["a","b"]]]', '[["KZ",["b","a"]]]', False),
     ],
 )
 def test_what_counts_as_a_change(before: str, now: str, expected: bool) -> None:
@@ -283,6 +285,65 @@ async def test_failing_loader_does_not_stop_the_audit_of_others(
     assert await data(sync, ALICE, "flaky") == []
 
 
+async def test_loader_that_hangs_is_not_called_again_and_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.03)
+    sync, gate, calls = build(max_concurrent_loads=2), asyncio.Event(), 0
+
+    async def hanging() -> list[Any]:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            await gate.wait()
+        return []
+
+    sync.register("hanging", hanging)
+    await sync.fetch(ALICE, "hanging")
+    for _ in range(4):
+        assert await sync.audit() == []
+    assert calls == 2
+    assert counters(sync, "load_failures") == [4]
+    # Only one of the two slots is lost.
+    sync.register("countries", lambda: ["KZ"])
+    async with asyncio.timeout(3):
+        assert await data(sync, ALICE, "countries") == ["KZ"]
+    gate.set()
+    await until(lambda: counters(sync, "loads")[0] == 3)
+    assert await sync.audit() == []
+    assert calls == 3
+
+
+async def test_audit_that_is_cancelled_leaves_nothing_behind(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    sync, began, cleaned = build(), asyncio.Event(), asyncio.Event()
+
+    async def stubborn() -> list[Any]:
+        if not counters(sync, "loads")[0]:
+            return []
+        began.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cleaned.set()
+            raise RuntimeError("cancelled") from None
+        return []
+
+    sync.register("stubborn", stubborn)
+    await sync.fetch(ALICE, "stubborn")
+    auditing = asyncio.create_task(sync.audit())
+    await began.wait()
+    auditing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await auditing
+    async with asyncio.timeout(3):
+        await cleaned.wait()
+    await asyncio.sleep(0.01)
+    gc.collect()
+    assert "never retrieved" not in caplog.text
+
+
 async def test_loader_may_change_what_it_gets() -> None:
     sync = build()
 
@@ -407,6 +468,75 @@ async def test_everything_in_memory_has_its_own_time(inbox: MakeInbox) -> None:
         await until(lambda: late.loads == 2)
 
 
+async def test_auditor_sleeps_until_there_is_something_to_do(
+    inbox: MakeInbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sync, looks = build(audit_interval=30), 0
+    sync.register("countries", lambda: [])
+    await sync.fetch(ALICE, "countries")
+    audit_due = sync._audit_due
+
+    async def look(*args: Any) -> float:
+        nonlocal looks
+        looks += 1
+        return await audit_due(*args)
+
+    def auditors() -> int:
+        return [task.get_name() for task in asyncio.all_tasks()].count("synclith-auditor")
+
+    monkeypatch.setattr(sync, "_audit_due", look)
+    async with sync.connect(ALICE, inbox().send), sync.connect(BOB, inbox().send):
+        async with sync.connect(EVE, inbox().send):
+            await asyncio.sleep(0.1)
+            assert auditors() == 1
+        await asyncio.sleep(0.05)
+        assert looks == 1
+    # It does not sleep on when everybody has left.
+    await until(lambda: auditors() == 0)
+    async with sync.connect(ALICE, inbox().send):
+        await until(lambda: looks == 2)
+
+
+async def test_repair_is_announced_at_once(inbox: MakeInbox) -> None:
+    table, box = Table("KZ"), inbox()
+    sync: Synclith[User] = Synclith(identify=lambda user: user.id, poll_interval=60)
+    sync.register("countries", table.load)
+    await sync.fetch(ALICE, "countries")
+    async with sync.connect(ALICE, box.send):
+        await box.next("ready")
+        # Until then, the first poll has not been compared with anything.
+        sync.nudge()
+        await until(lambda: counters(sync, "polls") == [1])
+        table.rows.append("DE")
+        await sync.audit(repair=True)
+        await box.next("changed")
+
+
+async def test_repair_that_hangs_is_given_up(
+    inbox: MakeInbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(core, "READ_TIMEOUT", 0.05)
+
+    class Stuck(MemoryVersionStore):
+        hangs = True
+
+        async def bump_alone(self, keys: Iterable[tuple[str, str]]) -> None:
+            if self.hangs:
+                await asyncio.sleep(60)
+            await super().bump_alone(keys)
+
+    store, table, box = Stuck(), Table("KZ"), inbox()
+    sync = build(store=store, audit_interval=0.03, audit_repair=True)
+    sync.register("countries", table.load)
+    await sync.fetch(ALICE, "countries")
+    async with sync.connect(ALICE, box.send):
+        await box.next("ready")
+        table.rows.append("DE")
+        await until(lambda: counters(sync, "audit_failures")[0] >= 1)
+        store.hangs = False
+        await box.next("changed")
+
+
 async def test_short_visits_are_enough_to_find_and_repair_something(inbox: MakeInbox) -> None:
     sync, box = build(audit_interval=0.1, audit_repair=True), inbox()
     tables = {name: Table(name) for name in "abcde"}
@@ -458,11 +588,14 @@ async def test_nothing_new_begins_when_everybody_has_left(inbox: MakeInbox) -> N
 
 async def test_loaders_do_not_run_as_whoever_connected_first(inbox: MakeInbox) -> None:
     tenant: contextvars.ContextVar[str | None] = contextvars.ContextVar("tenant", default=None)
+    settings: contextvars.ContextVar[str] = contextvars.ContextVar("settings")
+    # What an application sets once, before it creates the server, is there for everybody.
+    settings.set("for all")
     sync, box = build(audit_interval=0.03), inbox()
-    seen: list[str | None] = []
+    seen: list[tuple[str, str | None]] = []
 
     def load(view: View) -> list[str]:
-        seen.append(tenant.get())
+        seen.append((settings.get(), tenant.get()))
         return [str(view.partition)]
 
     sync.register("departments", load, partition=lambda user: user.org)
@@ -470,7 +603,7 @@ async def test_loaders_do_not_run_as_whoever_connected_first(inbox: MakeInbox) -
     tenant.set("acme")
     async with sync.connect(ALICE, box.send):
         await until(lambda: len(seen) >= 3)
-    assert set(seen) == {None}
+    assert set(seen) == {("for all", None)}
 
 
 @pytest.mark.parametrize("hangs", [False, True])
@@ -497,6 +630,10 @@ async def test_failing_audit_is_counted_and_repeated(
         await box.next("ready")
         store.is_down = True
         await until(lambda: counters(sync, "audit_failures")[0] >= 2)
+        # At its own pace, and not as fast as it can.
+        before = counters(sync, "audit_failures")[0]
+        await asyncio.sleep(0.1)
+        assert counters(sync, "audit_failures")[0] - before <= 4
         store.is_down = False
         done = counters(sync, "audits")[0]
         await until(lambda: counters(sync, "audits")[0] > done)

@@ -204,10 +204,10 @@ describe.concurrent('audit', () => {
 
   it('gives loaders something they may change', async () => {
     const sync = build().dataset('limits', {
-      scope: ({ role }) => ({ roles: [role, 'guest'] }),
-      load: ({ scope }) => (scope as { roles: string[] }).roles.shift(),
+      scope: () => ({ seen: 0 }),
+      load: ({ scope }) => (scope as { seen: number }).seen++,
     });
-    expect(await data(sync, ALICE, 'limits')).toBe('manager');
+    expect(await data(sync, ALICE, 'limits')).toBe(0);
     expect(await sync.audit()).toEqual([]);
     expect(counter(sync, 'audits')).toBe(1);
     expect(counter(sync, 'audits_inconclusive')).toBe(0);
@@ -279,6 +279,7 @@ describe.concurrent('audit', () => {
     // Rows as lists: another order of rows, and two values that were swapped.
     ['[["std",19,7],["low",5,1]]', '[["low",5,1],["std",19,7]]', false],
     ['[["std",19,7],["low",5,1]]', '[["std",7,19],["low",5,1]]', true],
+    ['[["KZ",["a","b"]]]', '[["KZ",["b","a"]]]', false],
   ])('turns %s into %s: a change is %s', async (before, now, expected) => {
     expect(await hasChanged(before, now, now)).toBe(expected);
     expect(await hasChanged(before, now, '"something else"')).toBe(false);
@@ -350,6 +351,65 @@ describe('regular audits', () => {
     await until(() => early.loads === 2);
     expect(late.loads).toBe(1);
     await until(() => late.loads === 2);
+  });
+
+  it('sleep until there is something to do', async () => {
+    sync = build({ auditIntervalMs: 30_000 }).dataset('countries', () => []);
+    await sync.fetch(ALICE, 'countries');
+    const look = vi.spyOn(sync, 'auditDue');
+    for (const who of [ALICE, BOB, EVE]) sync.connect(who, new Inbox().send);
+    await wait(150);
+    expect(look).toHaveBeenCalledTimes(1);
+    // They do not sleep on when everybody has left.
+    for (const connection of sync.connections) connection.close();
+    await wait(10);
+    sync.connect(ALICE, new Inbox().send);
+    await until(() => look.mock.calls.length === 2);
+  });
+
+  it('announce a repair at once', async () => {
+    const [table, box] = [new Table('KZ'), new Inbox()];
+    sync = build({ pollIntervalMs: 60_000 }).dataset('countries', table.load);
+    await sync.fetch(ALICE, 'countries');
+    sync.connect(ALICE, box.send);
+    await box.next('ready');
+    sync.nudge();
+    await until(() => counter(sync, 'polls') === 1);
+    table.rows.push('DE');
+    await sync.audit({ repair: true });
+    await box.next('changed');
+  });
+
+  it('do not call a loader again and again that hangs', async () => {
+    let release = () => {};
+    let calls = 0;
+    sync = build({ maxConcurrentLoads: 2 }).dataset('hanging', () => {
+      calls += 1;
+      if (calls !== 2) return [];
+      return new Promise((resolve) => (release = () => resolve([])));
+    });
+    await sync.fetch(ALICE, 'hanging');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    for (let index = 0; index < 4; index += 1) {
+      let isDone = false;
+      const auditing = sync.audit().finally(() => (isDone = true));
+      for (let turn = 0; !isDone && turn < 1000; turn += 1) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(isDone).toBe(true);
+      expect(await auditing).toEqual([]);
+    }
+    vi.useRealTimers();
+    expect(calls).toBe(2);
+    expect(counter(sync, 'load_failures')).toBe(4);
+    // Only one of the two slots is lost.
+    sync.dataset('countries', () => ['KZ']);
+    expect(await data(sync, ALICE, 'countries')).toEqual(['KZ']);
+    release();
+    await until(() => counter(sync, 'loads') === 3);
+    expect(await sync.audit()).toEqual([]);
+    expect(calls).toBe(3);
   });
 
   it('need only short visits to find and repair something', async () => {
@@ -445,6 +505,10 @@ describe('regular audits', () => {
       isDown = true;
       if (problem === 'fails') {
         await until(() => counter(sync, 'audit_failures') >= 2);
+        // At their own pace, and not as fast as they can.
+        const before = counter(sync, 'audit_failures');
+        await wait(100);
+        expect(counter(sync, 'audit_failures') - before).toBeLessThanOrEqual(4);
       } else {
         // Ten seconds of patience, without waiting for them.
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

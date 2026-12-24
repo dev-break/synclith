@@ -52,7 +52,7 @@ Take one package for the browser and one for the server. Every combination works
 - **Shares work between tabs.** One tab downloads, the others take over the result.
 - **Keeps users apart.** Every user has a separate cache, checked by the server with each request.
 - **Commits data and version together.** Changes that are rolled back are never announced.
-- **Finds forgotten changes.** [Audits](docs/server.md#finding-changes-nobody-has-reported) notice data that was changed without telling Synclith.
+- **Finds forgotten changes.** Optional [audits](docs/server.md#finding-changes-nobody-has-reported) notice data that was changed without telling Synclith.
 - **Protects critical operations.** The server refuses an invoice with an outdated tax rate, and the client gets the new one.
 
 ## Results

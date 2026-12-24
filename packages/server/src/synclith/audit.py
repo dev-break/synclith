@@ -27,7 +27,8 @@ def _canonical(value: Any, *, is_row: bool = False) -> str:
         members = (f"{json.dumps(key)}:{_canonical(value[key])}" for key in sorted(value))
         return "{" + ",".join(members) + "}"
     if isinstance(value, list):
-        # A list in a list is a row, and its values have fixed places.
-        items = [_canonical(member, is_row=True) for member in value]
+        # A list in a list is a row, and its values have fixed places. One of them may be a list
+        # in turn, for example of tags.
+        items = [_canonical(member, is_row=not is_row) for member in value]
         return "[" + ",".join(items if is_row else sorted(items)) + "]"
     return json.dumps(value)

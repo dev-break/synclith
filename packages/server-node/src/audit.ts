@@ -23,8 +23,9 @@ const fingerprint = (payload: string): string => canonical(JSON.parse(payload), 
 
 function canonical(value: unknown, isRow: boolean): string {
   if (Array.isArray(value)) {
-    // A list in a list is a row, and its values have fixed places.
-    const items = value.map((member) => canonical(member, true));
+    // A list in a list is a row, and its values have fixed places. One of them may be a list in
+    // turn, for example of tags.
+    const items = value.map((member) => canonical(member, !isRow));
     return `[${(isRow ? items : items.sort(byCodePoint)).join(',')}]`;
   }
   if (typeof value !== 'object' || value === null) return JSON.stringify(value);
