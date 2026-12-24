@@ -158,7 +158,7 @@ async def test_nightly_import_reports_its_changes():
   Жүктегішке `view` ішінде келетін мән жеткілікті болуы керек. Middleware басқа жерде сақтайтын нәрсе, мысалы, ағымдағы тенант, ол жерде
   болмайды.
 - Бір минуттан ұзақ жұмыс істейтін жүктегіш сәтсіз деп саналады, ал аудит оны нәтиже қайтарғанша өткізіп жібереді. Осындай екі жүктегіш
-  қайтпай тұрғанда аудит қалғандарын да шақырмайды. Сондықтан жауап бермей қалған дереккөз ең көбі бірнеше қосылымды ғана алады.
+  қайтпай тұрғанда аудит қалғандарын да шақырмай, қатемен аяқталады, `audit()` те солай. Сондықтан жауап бермей қалған дереккөз ең көбі бірнеше қосылымды ғана алады.
 - `audit()` анық өзгергенді қайтарады. Жүктегіштердің сәтсіздіктері мен нәтижесіз тексерулер тізімге кірмейді, олар логқа және
   есептегіштерге түседі.
 - Табылғанды түзету үшін өзіңіз жазған нұсқалар қоймасына `bump_alone()` әдісі керек.
@@ -277,22 +277,22 @@ sync = Synclith(
 )
 ```
 
-| Есептегіш                                                                                           | Мағынасы                                      |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `sync_requests`                                                                                     | `/sync` эндпоинтіне келген сұраныстар         |
-| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Әр анықтамалық бойынша нәтижелер              |
-| `loads`, `load_seconds`, `load_failures`                                                            | Жүктегіш шақырулары                           |
-| `payload_cache_hits`                                                                                | Жүктегішті шақырмай берілген жауаптар         |
-| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSocket қосылымдары                         |
-| `notifications_sent`, `notifications_failed`                                                        | Жеткізу                                       |
-| `polls`, `poll_failures`                                                                            | Нұсқалар кестесін тексеру                     |
-| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Қабылданбағандар                              |
-| `stale_operations_rejected`                                                                         | `require_current()` тоқтатқан операциялар     |
-| `audits`, `audit_failures`                                                                          | [Аудит](#finding-changes-nobody-has-reported) |
-| `unreported_changes`, `audits_inconclusive`                                                         | Оның тапқандары                               |
+| Есептегіш                                                                                           | Мағынасы                                                                                           |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `sync_requests`                                                                                     | `/sync` эндпоинтіне келген сұраныстар                                                              |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Әр анықтамалық бойынша нәтижелер                                                                   |
+| `loads`, `load_seconds`, `load_failures`                                                            | Жүктегіш шақырулары                                                                                |
+| `payload_cache_hits`                                                                                | Жүктегішті шақырмай берілген жауаптар                                                              |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSocket қосылымдары                                                                              |
+| `notifications_sent`, `notifications_failed`                                                        | Жеткізу                                                                                            |
+| `polls`, `poll_failures`                                                                            | Нұсқалар кестесін тексеру                                                                          |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Қабылданбағандар                                                                                   |
+| `stale_operations_rejected`                                                                         | `require_current()` тоқтатқан операциялар                                                          |
+| `audits`, `audit_failures`                                                                          | [Аудит](#finding-changes-nobody-has-reported) кезіндегі тексерулер және қатемен аяқталған аудиттер |
+| `unreported_changes`, `audits_inconclusive`                                                         | Оның тапқандары                                                                                    |
 
 `len(sync.connections)` — дәл қазір қосылып тұрған клиенттер саны. Мына есептегіштерге ескерту (alert) орнатқан жөн:
-`load_failures`, `poll_failures`, `unreported_changes` және әдетте қате бапталған проксиді білдіретін `rejected_origins`.
+`load_failures`, `poll_failures`, `audit_failures`, `unreported_changes` және әдетте қате бапталған проксиді білдіретін `rejected_origins`.
 
 ## Опциялар {#options}
 

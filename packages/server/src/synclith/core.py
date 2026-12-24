@@ -528,7 +528,9 @@ class Synclith(Generic[P]):
             metrics.
 
         Raises:
-            SynclithError: If two loaders have not returned to earlier audits yet.
+            SynclithError: If two loaders do not return in time, or have not returned to an
+                earlier audit yet, so that not everything could be looked at. What was found
+                until then is logged, counted and repaired nevertheless.
         """
         self._check_audits(repair=repair)
         async with self._auditing:
@@ -560,14 +562,17 @@ class Synclith(Generic[P]):
         if not payloads:
             return []
         if len(self._stuck) >= MAX_STUCK_LOADERS:
-            names = ", ".join(sorted(set(self._stuck.values())))
-            raise SynclithError(f"Loaders have still not returned to an earlier audit: {names}")
+            raise self._incomplete()
+        incomplete: SynclithError | None = None
         snapshot = await self._read_for_audit(payloads)
         suspects: list[tuple[_Payload[P], bytes]] = []
         # Those first that have waited longest. Whatever ends an audit early cannot do so before
         # the same ones each time.
         for kept in sorted(payloads, key=lambda kept: kept.checked_at):
-            if not is_wanted() or len(self._stuck) >= MAX_STUCK_LOADERS:
+            if not is_wanted():
+                break
+            if len(self._stuck) >= MAX_STUCK_LOADERS:
+                incomplete = self._incomplete()
                 break
             kept.checked_at = time.monotonic()
             if not self._is_current(kept, snapshot):
@@ -578,14 +583,37 @@ class Synclith(Generic[P]):
             self.metrics.record("audits", dataset=kept.item.dataset.name)
             if now != kept.data:
                 suspects.append((kept, now))
-        if not suspects:
-            return []
+        found, unconfirmed = await self._confirm(suspects)
+        incomplete = incomplete or unconfirmed
+        if repair and found:
+            # The protocol of stores does not ask for it, see _check_audits().
+            bump_alone = getattr(self.store, "bump_alone")  # noqa: B009
+            async with asyncio.timeout(READ_TIMEOUT):
+                await bump_alone(
+                    {(partition_key(item.view.partition), item.dataset.name) for item in found}
+                )
+            self.nudge()
+        # An empty list would say that everything is in order.
+        if incomplete is not None:
+            raise incomplete
+        return [item.copy_view() for item in found]
 
+    async def _confirm(
+        self, suspects: list[tuple[_Payload[P], bytes]]
+    ) -> tuple[list[_Resolved[P]], SynclithError | None]:
+        """Load what seems to have changed again, and report what certainly has.
+
+        Returns it, and an error if some of it could not be loaded again.
+        """
+        if not suspects:
+            return [], None
+        incomplete: SynclithError | None = None
         await asyncio.sleep(AUDIT_PAUSE)
         seen: list[tuple[_Payload[P], bytes, bytes | None]] = []
         already_stuck = set(self._stuck)
         for kept, now in suspects:
             if len(self._stuck) >= MAX_STUCK_LOADERS and self._stuck.keys() - already_stuck:
+                incomplete = self._incomplete()
                 break
             seen.append((kept, now, await self._load_for_audit(kept.item)))
         # Read last. A change that was reported is committed together with its version, so if a
@@ -618,15 +646,13 @@ class Synclith(Generic[P]):
                 "another order, or something else each time",
                 name,
             )
-        if repair and found:
-            # The protocol of stores does not ask for it, see _check_audits().
-            bump_alone = getattr(self.store, "bump_alone")  # noqa: B009
-            async with asyncio.timeout(READ_TIMEOUT):
-                await bump_alone(
-                    {(partition_key(item.view.partition), item.dataset.name) for item in found}
-                )
-            self.nudge()
-        return [item.copy_view() for item in found]
+        return found, incomplete
+
+    def _incomplete(self) -> SynclithError:
+        names = ", ".join(sorted(set(self._stuck.values())))
+        return SynclithError(
+            f"Not everything could be audited, because loaders have not returned: {names}"
+        )
 
     async def _read_for_audit(self, payloads: Iterable[_Payload[P]]) -> Snapshot:
         async with asyncio.timeout(READ_TIMEOUT):

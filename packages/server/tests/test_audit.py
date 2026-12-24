@@ -15,7 +15,7 @@ from sqlalchemy import Engine, insert, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from synclith import MemoryVersionStore, Snapshot, Synclith, View, core
+from synclith import MemoryVersionStore, Snapshot, Synclith, SynclithError, View, core
 from synclith.audit import has_changed
 from synclith.sqlalchemy import SQLAlchemyVersionStore, track
 
@@ -303,9 +303,9 @@ async def test_loaders_that_hang_cost_two_calls_and_no_slot(
         await sync.fetch(ALICE, name)
     hangs = True
     audits = await asyncio.gather(*(sync.audit() for _ in range(6)), return_exceptions=True)
-    assert audits[0] == []
-    assert {str(error) for error in audits[1:]} == {
-        "Loaders have still not returned to an earlier audit: a, b"
+    # An empty list would say that everything is in order.
+    assert {str(error) for error in audits} == {
+        "Not everything could be audited, because loaders have not returned: a, b"
     }
     assert calls == 2
     assert counters(sync, "load_failures") == [2]
@@ -367,6 +367,44 @@ async def test_slow_loader_does_not_hide_changes_of_others(
         await until(lambda: counters(sync, "unreported_changes")[0] >= 4)
     versions = await sync.versions(ALICE)
     assert [versions[name][-2:] for name in ("first", "second", "slow")] == [".1", ".1", ".0"]
+
+
+async def test_audit_that_ends_early_says_so_and_continues_where_it_was(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.05)
+    sync, before, after = build(), Table(), Table()
+    gate = asyncio.Event()
+    gate.set()
+
+    async def hanging() -> list[Any]:
+        await gate.wait()
+        return []
+
+    sync.register("before", before.load)
+    sync.register("hanging", hanging)
+    sync.register("hanging-too", hanging)
+    sync.register("after", after.load)
+    for name in sync.datasets:
+        await sync.fetch(ALICE, name)
+    before.rows.append("unreported")
+    after.rows.append("unreported")
+
+    gate.clear()
+    with pytest.raises(SynclithError, match="Not everything could be audited"):
+        await sync.audit(repair=True)
+    assert after.loads == 1
+    # What was found until then is not lost.
+    assert counters(sync, "unreported_changes") == [1]
+    versions = await sync.versions(ALICE)
+    assert (versions["before"][-2:], versions["after"][-2:]) == (".1", ".0")
+
+    gate.set()
+    await until(lambda: not sync._stuck)
+    gate.clear()
+    # Now it is the first one. That the last two hang again does not matter to it.
+    assert await sync.audit(repair=True) == [View("after")]
+    gate.set()
 
 
 @pytest.mark.parametrize("slow_first", [True, False])

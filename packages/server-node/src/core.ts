@@ -579,7 +579,9 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
    *   their copies.
    * @returns the views whose data has changed. A dataset whose loader fails or returns something
    *   else each time is not among them, but reported, and counted in the metrics.
-   * @throws {SynclithError} if two loaders have not returned to earlier audits yet.
+   * @throws {SynclithError} if two loaders do not return in time, or have not returned to an earlier
+   *   audit yet, so that not everything could be looked at. What was found until then is reported,
+   *   counted and repaired nevertheless.
    */
   async audit(options: { repair?: boolean } = {}): Promise<View[]> {
     const repair = options.repair ?? false;
@@ -613,18 +615,18 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
     isWanted: () => boolean,
   ): Promise<View[]> {
     if (payloads.length === 0) return [];
-    if (this.#stuck.size >= MAX_STUCK_LOADERS) {
-      const names = [...new Set(this.#stuck.values())].sort(byCodePoint);
-      throw new SynclithError(
-        `Loaders have still not returned to an earlier audit: ${names.join(', ')}`,
-      );
-    }
-    let snapshot = await this.#readForAudit(payloads);
+    if (this.#stuck.size >= MAX_STUCK_LOADERS) throw this.#incomplete();
+    let incomplete: SynclithError | null = null;
+    const snapshot = await this.#readForAudit(payloads);
     const suspects: { payload: Payload<P>; now: string }[] = [];
     // Those first that have waited longest. Whatever ends an audit early cannot do so before the
     // same ones each time.
     for (const payload of [...payloads].sort((a, b) => a.checkedAt - b.checkedAt)) {
-      if (!isWanted() || this.#stuck.size >= MAX_STUCK_LOADERS) break;
+      if (!isWanted()) break;
+      if (this.#stuck.size >= MAX_STUCK_LOADERS) {
+        incomplete = this.#incomplete();
+        break;
+      }
       payload.checkedAt = performance.now();
       if (!this.#isCurrent(payload, snapshot)) continue;
       const now = await this.#loadForAudit(payload.item);
@@ -632,8 +634,29 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
       this.metrics.record('audits', 1, { dataset: payload.item.dataset.name });
       if (now !== payload.data) suspects.push({ payload, now });
     }
-    if (suspects.length === 0) return [];
+    const { found, incomplete: unconfirmed } = await this.#confirm(suspects);
+    if (repair && found.length > 0) {
+      const keys = new Map<string, RevisionKey>();
+      for (const { dataset, view } of found) {
+        const key = { partition: partitionKey(view.partition), dataset: dataset.name };
+        keys.set(JSON.stringify(key), key);
+      }
+      const repairing = this.store.bumpAlone!(inOrder([...keys.values()]));
+      await within(READ_TIMEOUT_MS, repairing, 'The version store does not answer');
+      this.nudge();
+    }
+    // An empty list would say that everything is in order.
+    if (incomplete ?? unconfirmed) throw incomplete ?? unconfirmed;
+    return found.map(({ view }) => copyOfView(view));
+  }
 
+  /** Loads what seems to have changed again, and reports what certainly has. */
+  async #confirm(
+    suspects: readonly { payload: Payload<P>; now: string }[],
+  ): Promise<{ found: ResolvedDataset<P>[]; incomplete: SynclithError | null }> {
+    const found: ResolvedDataset<P>[] = [];
+    let incomplete: SynclithError | null = null;
+    if (suspects.length === 0) return { found, incomplete };
     await new Promise((resolve) => setTimeout(resolve, AUDIT_PAUSE_MS));
     const seen: { payload: Payload<P>; now: string; again: string | null }[] = [];
     const alreadyStuck = new Set(this.#stuck.keys());
@@ -641,13 +664,15 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
       this.#stuck.size >= MAX_STUCK_LOADERS &&
       [...this.#stuck.keys()].some((key) => !alreadyStuck.has(key));
     for (const { payload, now } of suspects) {
-      if (isOver()) break;
+      if (isOver()) {
+        incomplete = this.#incomplete();
+        break;
+      }
       seen.push({ payload, now, again: await this.#loadForAudit(payload.item) });
     }
     // Read last. A change that was reported is committed together with its version, so if a version
     // is still the same, none of the calls above can have seen one.
-    snapshot = await this.#readForAudit(suspects.map(({ payload }) => payload));
-    const found: ResolvedDataset<P>[] = [];
+    const snapshot = await this.#readForAudit(suspects.map(({ payload }) => payload));
     const unclear = new Set<string>();
     for (const { payload, now, again } of seen) {
       if (again === null || !this.#isCurrent(payload, snapshot)) continue;
@@ -679,17 +704,14 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
         `"${name}" cannot be audited`,
       );
     }
-    if (repair && found.length > 0) {
-      const keys = new Map<string, RevisionKey>();
-      for (const { dataset, view } of found) {
-        const key = { partition: partitionKey(view.partition), dataset: dataset.name };
-        keys.set(JSON.stringify(key), key);
-      }
-      const repairing = this.store.bumpAlone!(inOrder([...keys.values()]));
-      await within(READ_TIMEOUT_MS, repairing, 'The version store does not answer');
-      this.nudge();
-    }
-    return found.map(({ view }) => copyOfView(view));
+    return { found, incomplete };
+  }
+
+  #incomplete(): SynclithError {
+    const names = [...new Set(this.#stuck.values())].sort(byCodePoint).join(', ');
+    return new SynclithError(
+      `Not everything could be audited, because loaders have not returned: ${names}`,
+    );
   }
 
   #readForAudit(payloads: readonly Payload<P>[]): Promise<Snapshot> {

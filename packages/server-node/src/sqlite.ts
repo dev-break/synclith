@@ -149,8 +149,10 @@ DO UPDATE SET "revision" = "revision" + 1, "changed_at" = CURRENT_TIMESTAMP`,
   }
 
   async bumpAlone(keys: readonly RevisionKey[]): Promise<void> {
-    // There may be a transaction of somebody else on this connection.
-    await this.settled();
+    // There may be a transaction of somebody else on this connection, and another one may have
+    // begun before it is our turn.
+    do await this.settled();
+    while (isInTransaction(this.#db));
     this.transaction((tx) => this.bump(keys, tx));
   }
 

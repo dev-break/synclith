@@ -159,7 +159,7 @@ async def test_nightly_import_reports_its_changes():
   Загрузчику должно хватать того, что он получает в `view`. Того, что middleware хранит в другом месте, например текущего тенанта, там
   нет.
 - Загрузчик, который работает дольше минуты, считается сбойным, и аудит пропускает его, пока он не вернёт результат. Пока не вернулись
-  два таких загрузчика, аудит не вызывает и остальные. Поэтому источник, который перестал отвечать, занимает самое большее несколько
+  два таких загрузчика, аудит не вызывает и остальные, а завершается ошибкой, в том числе `audit()`. Поэтому источник, который перестал отвечать, занимает самое большее несколько
   соединений.
 - `audit()` возвращает то, что точно изменилось. Сбои загрузчиков и проверки без результата в список не входят, они попадают в
   лог и в счётчики.
@@ -278,22 +278,22 @@ sync = Synclith(
 )
 ```
 
-| Счётчик                                                                                             | Описание                                      |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `sync_requests`                                                                                     | Запросы к `/sync`                             |
-| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Результаты по справочникам                    |
-| `loads`, `load_seconds`, `load_failures`                                                            | Вызовы загрузчиков                            |
-| `payload_cache_hits`                                                                                | Ответы без вызова загрузчика                  |
-| `connections_opened`, `connections_closed`, `connections_revoked`                                   | Соединения WebSocket                          |
-| `notifications_sent`, `notifications_failed`                                                        | Доставка                                      |
-| `polls`, `poll_failures`                                                                            | Обращения к таблице версий                    |
-| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Отказы                                        |
-| `stale_operations_rejected`                                                                         | Операции, остановленные `require_current()`   |
-| `audits`, `audit_failures`                                                                          | [Аудит](#finding-changes-nobody-has-reported) |
-| `unreported_changes`, `audits_inconclusive`                                                         | Что он нашёл                                  |
+| Счётчик                                                                                             | Описание                                                                                             |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `sync_requests`                                                                                     | Запросы к `/sync`                                                                                    |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Результаты по справочникам                                                                           |
+| `loads`, `load_seconds`, `load_failures`                                                            | Вызовы загрузчиков                                                                                   |
+| `payload_cache_hits`                                                                                | Ответы без вызова загрузчика                                                                         |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | Соединения WebSocket                                                                                 |
+| `notifications_sent`, `notifications_failed`                                                        | Доставка                                                                                             |
+| `polls`, `poll_failures`                                                                            | Обращения к таблице версий                                                                           |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Отказы                                                                                               |
+| `stale_operations_rejected`                                                                         | Операции, остановленные `require_current()`                                                          |
+| `audits`, `audit_failures`                                                                          | Проверки в ходе [аудита](#finding-changes-nobody-has-reported) и аудиты, которые завершились ошибкой |
+| `unreported_changes`, `audits_inconclusive`                                                         | Что он нашёл                                                                                         |
 
 `len(sync.connections)` показывает, сколько клиентов подключено прямо сейчас. Оповещения стоит настроить на
-`load_failures`, `poll_failures`, `unreported_changes` и `rejected_origins`. Последний обычно указывает на неверно настроенный прокси.
+`load_failures`, `poll_failures`, `audit_failures`, `unreported_changes` и `rejected_origins`. Последний обычно указывает на неверно настроенный прокси.
 
 ## Параметры {#options}
 

@@ -157,7 +157,7 @@ What to know about audits:
 - Regular audits call loaders outside of any request, one after the other, for every dataset, partition and scope in memory. A
   loader has to get by with its view. What a middleware keeps elsewhere, such as the current tenant, is not there.
 - A loader that takes longer than a minute counts as failed, and is left out until it has returned. While two of them have not
-  returned, audits call no others. A source that no longer answers therefore costs a few connections at most.
+  returned, audits call no others and fail, `audit()` too. A source that no longer answers therefore costs a few connections at most.
 - `audit()` returns what has certainly changed. Loaders that fail and audits without a result are not in the list, but in
   the log and in the counters.
 - To repair something, a version store of your own needs the method `bump_alone()`.
@@ -275,22 +275,22 @@ sync = Synclith(
 )
 ```
 
-| Counter                                                                                             | Meaning                                        |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `sync_requests`                                                                                     | Requests to `/sync`                            |
-| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                            |
-| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                                   |
-| `payload_cache_hits`                                                                                | Answers without a loader call                  |
-| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                     |
-| `notifications_sent`, `notifications_failed`                                                        | Delivery                                       |
-| `polls`, `poll_failures`                                                                            | Looks at the version table                     |
-| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                        |
-| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()`      |
-| `audits`, `audit_failures`                                                                          | [Audits](#finding-changes-nobody-has-reported) |
-| `unreported_changes`, `audits_inconclusive`                                                         | What they have found                           |
+| Counter                                                                                             | Meaning                                                                                 |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `sync_requests`                                                                                     | Requests to `/sync`                                                                     |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                                                                     |
+| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                                                                            |
+| `payload_cache_hits`                                                                                | Answers without a loader call                                                           |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                                                              |
+| `notifications_sent`, `notifications_failed`                                                        | Delivery                                                                                |
+| `polls`, `poll_failures`                                                                            | Looks at the version table                                                              |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                                                                 |
+| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()`                                               |
+| `audits`, `audit_failures`                                                                          | Views that were [audited](#finding-changes-nobody-has-reported), and audits that failed |
+| `unreported_changes`, `audits_inconclusive`                                                         | What they have found                                                                    |
 
 `len(sync.connections)` is the number of clients connected right now. Worth an alert: `load_failures`, `poll_failures`,
-`unreported_changes`, and `rejected_origins`, which usually points to a misconfigured proxy.
+`audit_failures`, `unreported_changes`, and `rejected_origins`, which usually points to a misconfigured proxy.
 
 ## Options
 

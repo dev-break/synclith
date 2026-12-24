@@ -9,11 +9,10 @@ All packages share this file and their version number. The format follows
 ### Added
 
 - Servers: **audits** find data that was changed without a new version, which clients and the server itself could not notice
-  before. `sync.audit()` loads what the server keeps in memory once more and
-  compares. It can run regularly, with
+  before. `sync.audit()` loads what the server keeps in memory once more and compares. It can run regularly, with
   `audit_interval` in Python and `auditIntervalMs` in Node.js, and create the missing version, with `audit_repair` and
-  `auditRepair`. Both are off by default. New counters: `audits`, `audit_failures`, `unreported_changes` and
-  `audits_inconclusive`.
+  `auditRepair`. Both are off by default. To repair something, a version store of your own needs the method `bump_alone()` or
+  `bumpAlone()`. New counters: `audits`, `audit_failures`, `unreported_changes` and `audits_inconclusive`.
 
 ### Changed
 

@@ -233,7 +233,7 @@ What to know about audits:
 - Regular audits call loaders outside of any request, one after the other, for every dataset, partition and scope in memory. A
   loader has to get by with its view. What a middleware keeps elsewhere, such as the current tenant, is not there.
 - A loader that takes longer than a minute counts as failed, and is left out until it has returned. While two of them have not
-  returned, audits call no others. A source that no longer answers therefore costs a few connections at most.
+  returned, audits call no others and fail, `audit()` too. A source that no longer answers therefore costs a few connections at most.
 - `audit()` returns what has certainly changed. Loaders that fail and audits without a result are not in the list, but in
   `onError` and in the counters.
 - To repair something, a version store of your own needs the method `bumpAlone()`.

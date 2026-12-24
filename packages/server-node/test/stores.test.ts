@@ -339,7 +339,13 @@ describe('SQLite', () => {
     await wait(30);
     db.exec('ROLLBACK');
     await repairing;
-    expect((await store.read(new Set(['*']))).revision('countries', null)).toBe(1);
+    // Nothing is open now, but something is as soon as it is the turn of the repair.
+    const another = store.bumpAlone([{ partition: '*', dataset: 'countries' }]);
+    db.exec('BEGIN');
+    await wait(30);
+    db.exec('ROLLBACK');
+    await another;
+    expect((await store.read(new Set(['*']))).revision('countries', null)).toBe(2);
     db.close();
   });
 

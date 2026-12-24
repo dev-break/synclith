@@ -419,11 +419,13 @@ describe('regular audits', () => {
     hangs = true;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const audits = [1, 2, 3, 4, 5, 6].map(() => sync.audit());
-    const [first, ...others] = await finish(Promise.allSettled(audits));
+    const results = await finish(Promise.allSettled(audits));
     vi.useRealTimers();
-    expect(first).toEqual({ status: 'fulfilled', value: [] });
-    for (const other of others) {
-      expect(String((other as PromiseRejectedResult).reason)).toContain('an earlier audit: a, b');
+    for (const result of results) {
+      // An empty list would say that everything is in order.
+      expect(String((result as PromiseRejectedResult).reason)).toContain(
+        'Not everything could be audited, because loaders have not returned: a, b',
+      );
     }
     expect(calls).toBe(2);
     expect(counter(sync, 'load_failures')).toBe(2);
@@ -474,6 +476,38 @@ describe('regular audits', () => {
     }
     vi.useRealTimers();
     expect(counter(sync, 'load_failures')).toBeGreaterThanOrEqual(1);
+  });
+
+  it('say so when they end early, and continue where they were', async () => {
+    const [before, after] = [new Table(), new Table()];
+    let hangs = false;
+    let releases: (() => void)[] = [];
+    const hanging = () => (hangs ? new Promise((resolve) => releases.push(() => resolve([]))) : []);
+    sync = build()
+      .dataset('before', before.load)
+      .dataset('hanging', hanging)
+      .dataset('hanging-too', hanging)
+      .dataset('after', after.load);
+    for (const name of sync.datasets) await sync.fetch(ALICE, name);
+    before.rows.push('unreported');
+    after.rows.push('unreported');
+    hangs = true;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await expect(finish(sync.audit({ repair: true }))).rejects.toThrow(/Not everything/);
+    expect(after.loads).toBe(1);
+    // What was found until then is not lost.
+    expect(counter(sync, 'unreported_changes')).toBe(1);
+    const versions = await sync.versions(ALICE);
+    expect(versions['before']).toMatch(/\.1$/);
+    expect(versions['after']).toMatch(/\.0$/);
+
+    for (const release of releases) release();
+    releases = [];
+    await new Promise((resolve) => setImmediate(resolve));
+    // Now it is the first one. That the last two hang again does not matter to it.
+    expect(await finish(sync.audit({ repair: true }))).toEqual([view('after')]);
+    vi.useRealTimers();
+    for (const release of releases) release();
   });
 
   it.each([true, false])(
