@@ -18,8 +18,10 @@ const setRate = async (page: Page, percent: number) => {
   await field.blur();
   await expect(rate(page)).toHaveText(`${percent}%`);
 };
+const contexts: BrowserContext[] = [];
 const user = async (browser: Browser, baseURL: string | undefined, name: string) => {
   const context = await browser.newContext({ baseURL: baseURL! });
+  contexts.push(context);
   const page = await context.newPage();
   await signIn(page, name);
   return page;
@@ -35,6 +37,9 @@ const countRequests = (target: Page | BrowserContext) => {
 
 // All tests of a project share one database, and all of them change the same rate.
 test.describe.configure({ mode: 'serial' });
+
+// Left open, they are recorded for the traces of all later tests, which makes WebKit very slow.
+test.afterEach(() => Promise.all(contexts.splice(0).map((context) => context.close())));
 
 test('a change reaches somebody else with one request', async ({ browser, baseURL }) => {
   const alice = await user(browser, baseURL, 'alice');

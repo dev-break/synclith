@@ -116,7 +116,7 @@ store.createTables();
 **`MemoryVersionStore`** is the default. It suits data that lives in code or configuration of a single process. Every
 restart begins a new epoch, so clients download everything once.
 
-For another database, implement `VersionStore`. It has four methods.
+For another database, implement `VersionStore`. Four methods are required, the others are optional.
 
 ## Detecting changes
 
@@ -192,6 +192,49 @@ for (const statement of postgresTriggers({
 
 Put the statements into a migration. They fire once per SQL statement, not once per row. Use either triggers or `bump()` for
 a table.
+
+### Finding changes nobody has reported
+
+A change that bypasses all of this keeps its version. Clients keep the old data, the memory of the server does too, and
+`requireCurrent()` accepts it. An audit finds such changes. It calls the loaders again and compares the result with what this
+process has delivered under the same version:
+
+```ts
+const sync = createSynclithServer({
+  identify: (user: User) => user.id,
+  auditIntervalMs: 600_000,
+});
+```
+
+While clients are connected by WebSocket, everything in memory is audited every ten minutes. For whatever has changed without a new
+version, this counts `unreported_changes` and calls `onError`, again each time until there is a new version. Find out who has written
+to the table, and add `bump()` or a trigger there.
+
+With `auditRepair: true`, the audit creates the missing version itself, and clients replace their copies. Take it as a safety net
+and not as a way to detect changes: until the next audit, everybody works with outdated data.
+
+In a test, call the audit yourself. This shows whether an import, a script or an admin tool reports its changes:
+
+```ts
+import assert from 'node:assert/strict';
+
+await sync.fetch(user, 'countries'); // now there is something to compare with
+await runNightlyImport();
+assert.deepEqual(await sync.audit(), []);
+```
+
+What to know about audits:
+
+- They cover what this process has in memory. A change made before it has delivered a dataset, or right before a restart, goes
+  unnoticed. `payloadCacheSize` must not be 0.
+- A loader has to return the same for the same data, so sort in the query. If only the order differs, or the result is another
+  one a second later, an audit cannot tell. It counts `audits_inconclusive`.
+- What changes with time but more slowly, such as the current date, looks like a change nobody has reported. Leave it out.
+- Regular audits call loaders outside of any request, one after the other, for every dataset, partition and scope in memory. A
+  loader has to get by with its view. What a middleware keeps elsewhere, such as the current tenant, is not there.
+- `audit()` returns what has certainly changed. Loaders that fail and audits without a result are not in the list, but in
+  `onError` and in the counters.
+- To repair something, a version store of your own needs the method `bumpAlone()`.
 
 ## Permissions
 
@@ -392,18 +435,20 @@ const sync = createSynclithServer({
 
 ## Options
 
-| Option                     | Default         | Meaning                                                                           |
-| -------------------------- | --------------- | --------------------------------------------------------------------------------- |
-| `store`                    | memory          | Where revisions live                                                              |
-| `identify`                 | required        | Stable identity of a user, including the tenant                                   |
-| `secret`                   |                 | Key for the digests that browsers get to see. Set it.                             |
-| `payloadCacheSize`         | 256             | Serialized datasets kept in memory. They are keyed by version and never outdated. |
-| `maxConcurrentLoads`       | 8               | Loaders running at the same time. Keep it below the size of your connection pool. |
-| `pollIntervalMs`           | 1000            | Time between looks at the version table                                           |
-| `heartbeatIntervalMs`      | 20 000          | Time between messages on idle connections                                         |
-| `reauthenticateIntervalMs` | 60 000          | Time until the credentials of a connection are checked again                      |
-| `onEvent`                  |                 | Receives every metric                                                             |
-| `onError`                  | `console.error` | Receives errors nobody waits for                                                  |
+| Option                     | Default         | Meaning                                                                                                                              |
+| -------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `store`                    | memory          | Where revisions live                                                                                                                 |
+| `identify`                 | required        | Stable identity of a user, including the tenant                                                                                      |
+| `secret`                   |                 | Key for the digests that browsers get to see. Set it.                                                                                |
+| `payloadCacheSize`         | 256             | Serialized datasets kept in memory. They are keyed by version and never outdated.                                                    |
+| `maxConcurrentLoads`       | 8               | Loaders running at the same time. Keep it below the size of your connection pool.                                                    |
+| `pollIntervalMs`           | 1000            | Time between looks at the version table                                                                                              |
+| `heartbeatIntervalMs`      | 20 000          | Time between messages on idle connections                                                                                            |
+| `reauthenticateIntervalMs` | 60 000          | Time until the credentials of a connection are checked again                                                                         |
+| `auditIntervalMs`          | 0               | Time until what is in memory is [audited](#finding-changes-nobody-has-reported) again, while clients are connected. 0 disables them. |
+| `auditRepair`              | `false`         | These audits create a new version for what they find. If you call one yourself: `audit({ repair: true })`                            |
+| `onEvent`                  |                 | Receives every metric                                                                                                                |
+| `onError`                  | `console.error` | Receives errors nobody waits for                                                                                                     |
 
 **After restoring a database backup**, call `await sync.rotateEpoch()`. Revisions would otherwise repeat with different
 content, and clients could not tell.

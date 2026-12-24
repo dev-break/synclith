@@ -148,6 +148,12 @@ DO UPDATE SET "revision" = "revision" + 1, "changed_at" = CURRENT_TIMESTAMP`,
     for (const { partition, dataset } of keys) upsert.run(partition, dataset);
   }
 
+  async bumpAlone(keys: readonly RevisionKey[]): Promise<void> {
+    // There may be a transaction of somebody else on this connection.
+    await this.settled();
+    this.transaction((tx) => this.bump(keys, tx));
+  }
+
   rotateEpoch(): string {
     if (isInTransaction(this.#db)) {
       throw new TypeError('rotateEpoch() must not be part of a transaction');

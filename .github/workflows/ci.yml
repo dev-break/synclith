@@ -158,8 +158,13 @@ jobs:
           SYNCLITH_TEST_POSTGRES_URL: postgresql://synclith:synclith@localhost:5432/synclith
 
   e2e:
-    name: End-to-end tests
+    # The rules of the repository ask for a check called "End-to-end tests".
+    name: End-to-end tests${{ matrix.browser != 'chromium' && format(', {0}', matrix.browser) || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -172,14 +177,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: pip install -e "packages/server[fastapi,sqlalchemy]" -e apps/shared/backend
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run e2e
         env:
+          SYNCLITH_BROWSER: ${{ matrix.browser }}
           SYNCLITH_PYTHON: python
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: |
             e2e/playwright-report
             test-results

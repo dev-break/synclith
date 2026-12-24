@@ -26,6 +26,8 @@ countries. Its loader calls the function that serves the existing endpoint. Acti
 
 - **Risk:** very low. Nothing uses it yet. Each change of the table causes one more small write.
 - **Check:** `GET /manifest` shows a version that increases after a change.
+  To find writers you have forgotten, call an [audit](server.md#finding-changes-nobody-has-reported) in a test. Regular audits help as soon as clients are
+  connected.
 - **Undo:** remove the registration.
 
 ## Step 2: One dataset in the frontend

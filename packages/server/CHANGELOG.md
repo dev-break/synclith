@@ -4,6 +4,26 @@ All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Servers: **audits** find data that was changed without a new version, which clients and the server itself could not notice
+  before. `sync.audit()` loads what the server keeps in memory once more and
+  compares. It can run regularly, with
+  `audit_interval` in Python and `auditIntervalMs` in Node.js, and create the missing version, with `audit_repair` and
+  `auditRepair`. Both are off by default. New counters: `audits`, `audit_failures`, `unreported_changes` and
+  `audits_inconclusive`.
+
+### Changed
+
+- The browser tests run in Firefox and WebKit as well, for every change. Neither needed a change of the client.
+
+### Fixed
+
+- Documentation: `missedUpdates` does not reveal writers that bypass change detection. Their changes have no version that a
+  client could miss. `unreported_changes` does.
+
 ## 1.2.0 - 2026-12-24
 
 ### Added

@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { hasChanged } from './audit.js';
 import { copyOf, digest } from './digest.js';
 import {
   byCodePoint,
@@ -8,16 +9,24 @@ import {
   SynclithError,
 } from './errors.js';
 import type { Connection, Reauthenticate, Resolved, Send } from './hub.js';
-import { Hub } from './hub.js';
+import { Hub, READ_TIMEOUT_MS } from './hub.js';
 import type { ErrorHook, EventHook } from './metrics.js';
 import { Metrics, reportToConsole, runHook } from './metrics.js';
 import type { Awaitable, RevisionKey, Snapshot, VersionStore } from './store.js';
 import { accessKey, ALL_PARTITIONS, MemoryVersionStore, partitionKey } from './store.js';
-import { timerMs } from './time.js';
+import { timerMs, within } from './time.js';
 import { formatVersion, parseVersion, relationOf } from './version.js';
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_DATASETS_PER_REQUEST = 500;
+
+/**
+ * Time until an audit loads something again that seems to have changed. Data that contains the
+ * current time is another one by then, and therefore no proof.
+ */
+const AUDIT_PAUSE_MS = 1100;
+/** A loader that never returns would otherwise be the last thing that is audited. */
+const AUDIT_LOAD_TIMEOUT_MS = 60_000;
 
 /**
  * The audience a payload is produced for.
@@ -86,6 +95,13 @@ export interface SynclithServerOptions<P, Tx = any, Own = Tx> {
   heartbeatIntervalMs?: number;
   /** Credentials of a connection are checked again after this time. Default: 60 seconds. */
   reauthenticateIntervalMs?: number;
+  /**
+   * Time after which everything in memory is audited again while clients are connected, see
+   * `audit()`. Default: 0, which disables that.
+   */
+  auditIntervalMs?: number;
+  /** Whether these audits create a new version for what they find. Default: `false`. */
+  auditRepair?: boolean;
   /** Receives every metric, for Prometheus, StatsD or OpenTelemetry. */
   onEvent?: EventHook;
   /** Receives errors that nobody waits for, for example of a loader. Default: `console.error`. */
@@ -105,6 +121,15 @@ interface Dataset<P> {
 
 interface ResolvedDataset<P> extends Resolved {
   readonly dataset: Dataset<P>;
+}
+
+/** What is delivered from memory, and everything needed to load it again. */
+interface Payload<P> {
+  readonly item: ResolvedDataset<P>;
+  readonly version: string;
+  readonly data: string;
+  /** When it was loaded or audited last. */
+  checkedAt: number;
 }
 
 /** Creates the entry point of the library. */
@@ -131,7 +156,7 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
   readonly #secret: string | Uint8Array;
   readonly #datasets = new Map<string, Dataset<P>>();
   #registrations = 0;
-  readonly #payloads = new Map<string, string>();
+  readonly #payloads = new Map<string, Payload<P>>();
   readonly #payloadCacheSize: number;
   readonly #loading = new Map<string, Promise<string>>();
   readonly #slots: Slots;
@@ -144,6 +169,11 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
     this.#identify = options.identify;
     this.#secret = options.secret ?? '';
     this.#payloadCacheSize = options.payloadCacheSize ?? 256;
+    const auditIntervalMs = options.auditIntervalMs ?? 0;
+    if (auditIntervalMs !== 0) {
+      positive('auditIntervalMs', auditIntervalMs);
+      this.#checkAudits(options.auditRepair ?? false);
+    }
     this.#slots = new Slots(positive('maxConcurrentLoads', options.maxConcurrentLoads ?? 8));
     this.#hub = new Hub<P>(this, {
       pollIntervalMs: positive('pollIntervalMs', options.pollIntervalMs ?? 1000),
@@ -154,6 +184,8 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
         'reauthenticateIntervalMs',
         options.reauthenticateIntervalMs ?? 60_000,
       ),
+      auditIntervalMs,
+      auditRepair: options.auditRepair ?? false,
     });
   }
 
@@ -248,14 +280,9 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
   }
 
   #record(keys: readonly RevisionKey[], tx: Tx | undefined): Awaitable<void> {
-    // The order in which rows are locked. It has to be the same everywhere, or two transactions
-    // could wait for each other.
-    const sorted = [...keys].sort(
-      (a, b) => byCodePoint(a.partition, b.partition) || byCodePoint(a.dataset, b.dataset),
-    );
     // Inside of a transaction, this comes too early to find anything. The regular poll does, or
     // `transaction()`, which knows when the commit is through.
-    return andThen(this.store.bump(sorted, tx), () => this.nudge());
+    return andThen(this.store.bump(inOrder(keys), tx), () => this.nudge());
   }
 
   /**
@@ -468,19 +495,36 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
       this.#payloads.delete(key);
       this.#payloads.set(key, cached);
       this.metrics.record('payload_cache_hits', 1, { dataset: name });
-      return cached;
+      return cached.data;
     }
     // Many clients ask for the same new version right after a notification. They all wait for
     // one call of the loader.
     let loading = this.#loading.get(key);
     if (!loading) {
-      loading = this.#load(item, key).finally(() => this.#loading.delete(key));
+      loading = this.#load(item, version, key).finally(() => this.#loading.delete(key));
       this.#loading.set(key, loading);
     }
     return loading;
   }
 
-  async #load({ dataset, view }: ResolvedDataset<P>, key: string): Promise<string> {
+  async #load(item: ResolvedDataset<P>, version: string, key: string): Promise<string> {
+    const data = await this.#runLoader(item);
+    // Not if the dataset was withdrawn in the meantime.
+    if (this.#payloadCacheSize > 0 && this.#isRegistered(item)) {
+      this.#payloads.set(key, { item, version, data, checkedAt: performance.now() });
+      for (const oldest of this.#payloads.keys()) {
+        if (this.#payloads.size <= this.#payloadCacheSize) break;
+        this.#payloads.delete(oldest);
+      }
+    }
+    return data;
+  }
+
+  #isRegistered({ dataset }: ResolvedDataset<P>): boolean {
+    return this.#datasets.get(dataset.name) === dataset;
+  }
+
+  async #runLoader({ dataset, view }: ResolvedDataset<P>): Promise<string> {
     const { name } = dataset;
     let started = 0;
     let data: string;
@@ -489,7 +533,7 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
         // Without the time it has waited for its turn.
         started = performance.now();
         await this.store.settled?.();
-        return serialize(await dataset.load(view));
+        return serialize(await dataset.load(copyOfView(view)));
       });
     } catch (error) {
       this.metrics.record('load_failures', 1, { dataset: name });
@@ -498,15 +542,160 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
     }
     this.metrics.record('loads', 1, { dataset: name });
     this.metrics.record('load_seconds', (performance.now() - started) / 1000, { dataset: name });
-    // Not if the dataset was withdrawn in the meantime.
-    if (this.#payloadCacheSize > 0 && this.#datasets.get(name) === dataset) {
-      this.#payloads.set(key, data);
-      for (const oldest of this.#payloads.keys()) {
-        if (this.#payloads.size <= this.#payloadCacheSize) break;
-        this.#payloads.delete(oldest);
+    return data;
+  }
+
+  // -- Audits --------------------------------------------------------------------------------------
+
+  /**
+   * Looks for data that has changed without a new version.
+   *
+   * Clients cannot notice such a change, and neither can this server, which keeps delivering what
+   * it has in memory. The usual reason is something that writes to the tables without `bump()` or
+   * a trigger.
+   *
+   * Everything this process keeps in memory under a current version is loaded once more and
+   * compared. What it has not delivered yet, or no longer remembers, is not covered.
+   *
+   * ```ts
+   * await sync.fetch(user, 'countries');
+   * await runTheNightlyImport();
+   * assert.deepEqual(await sync.audit(), []);
+   * ```
+   *
+   * @param options.repair Creates a new version for whatever is found, so that clients replace
+   *   their copies.
+   * @returns the views whose data has changed. A dataset whose loader fails or returns something
+   *   else each time is not among them, but reported, and counted in the metrics.
+   */
+  async audit(options: { repair?: boolean } = {}): Promise<View[]> {
+    const repair = options.repair ?? false;
+    this.#checkAudits(repair);
+    return this.#audit([...this.#payloads.values()], repair, () => true);
+  }
+
+  /**
+   * @internal Audits what nobody has looked at for `intervalMs`. Returns the time until there is
+   * something to do again.
+   *
+   * Every payload has its own time. Processes that were started together therefore do not load the
+   * same at the same moment, and an audit that ends early continues where it was.
+   */
+  async auditDue(intervalMs: number, repair: boolean, isWanted: () => boolean): Promise<number> {
+    const startedAt = performance.now();
+    const isDue = ({ checkedAt }: Payload<P>) => checkedAt + intervalMs <= startedAt;
+    await this.#audit([...this.#payloads.values()].filter(isDue), repair, isWanted);
+    const now = performance.now();
+    // Whatever is loaded from here on is due after that.
+    let oldest = now;
+    for (const { checkedAt } of this.#payloads.values()) oldest = Math.min(oldest, checkedAt);
+    return Math.max(0, oldest + intervalMs - now);
+  }
+
+  async #audit(
+    payloads: readonly Payload<P>[],
+    repair: boolean,
+    isWanted: () => boolean,
+  ): Promise<View[]> {
+    if (payloads.length === 0) return [];
+    let snapshot = await this.#readForAudit(payloads);
+    const suspects: { payload: Payload<P>; now: string }[] = [];
+    for (const payload of payloads) {
+      if (!isWanted()) break;
+      payload.checkedAt = performance.now();
+      if (!this.#isCurrent(payload, snapshot)) continue;
+      const now = await this.#loadForAudit(payload.item);
+      if (now === null) continue;
+      this.metrics.record('audits', 1, { dataset: payload.item.dataset.name });
+      if (now !== payload.data) suspects.push({ payload, now });
+    }
+    if (suspects.length === 0) return [];
+
+    await new Promise((resolve) => setTimeout(resolve, AUDIT_PAUSE_MS));
+    const seen: { payload: Payload<P>; now: string; again: string | null }[] = [];
+    for (const { payload, now } of suspects) {
+      seen.push({ payload, now, again: await this.#loadForAudit(payload.item) });
+    }
+    // Read last. A change that was reported is committed together with its version, so if a version
+    // is still the same, none of the calls above can have seen one.
+    snapshot = await this.#readForAudit(suspects.map(({ payload }) => payload));
+    const found: ResolvedDataset<P>[] = [];
+    const unclear = new Set<string>();
+    for (const { payload, now, again } of seen) {
+      if (again === null || !this.#isCurrent(payload, snapshot)) continue;
+      const { dataset, view } = payload.item;
+      const details = { dataset: dataset.name, partition: view.partition };
+      if (await hasChanged(payload.data, now, again)) {
+        found.push(payload.item);
+        this.metrics.record('unreported_changes', 1, details);
+      } else {
+        unclear.add(dataset.name);
+        this.metrics.record('audits_inconclusive', 1, details);
       }
     }
-    return data;
+
+    for (const name of new Set(found.map(({ dataset }) => dataset.name))) {
+      this.report(
+        new SynclithError(
+          'Something writes to its tables without bump() or a trigger, or the data depends on ' +
+            'more than the tables',
+        ),
+        `"${name}" has changed, but its version has not, so clients keep outdated data`,
+      );
+    }
+    for (const name of unclear) {
+      this.report(
+        new SynclithError(
+          'Its loader returns the same data in another order, or something else each time',
+        ),
+        `"${name}" cannot be audited`,
+      );
+    }
+    if (repair && found.length > 0) {
+      const keys = new Map<string, RevisionKey>();
+      for (const { dataset, view } of found) {
+        const key = { partition: partitionKey(view.partition), dataset: dataset.name };
+        keys.set(JSON.stringify(key), key);
+      }
+      await this.store.bumpAlone!(inOrder([...keys.values()]));
+      this.nudge();
+    }
+    return found.map(({ view }) => copyOfView(view));
+  }
+
+  #readForAudit(payloads: readonly Payload<P>[]): Promise<Snapshot> {
+    const reading = this.#readFor(payloads.map(({ item }) => item));
+    return within(READ_TIMEOUT_MS, reading, 'The version store does not answer');
+  }
+
+  #isCurrent({ item, version }: Payload<P>, snapshot: Snapshot): boolean {
+    return this.#isRegistered(item) && item.versionIn(snapshot) === version;
+  }
+
+  /** Calls the loader. A failure is counted and reported as always, and nothing else. */
+  async #loadForAudit(item: ResolvedDataset<P>): Promise<string | null> {
+    const { name } = item.dataset;
+    const loading = this.#runLoader(item).catch(() => null);
+    try {
+      return await within(AUDIT_LOAD_TIMEOUT_MS, loading, `Loading "${name}" takes too long`);
+    } catch (error) {
+      this.metrics.record('load_failures', 1, { dataset: name });
+      this.report(error, `"${name}" could not be audited`);
+      return null;
+    }
+  }
+
+  #checkAudits(repair: boolean): void {
+    if (this.#payloadCacheSize <= 0) {
+      throw new RangeError(
+        'An audit compares with the payloads in memory, so "payloadCacheSize" must not be 0',
+      );
+    }
+    if (repair && !this.store.bumpAlone) {
+      throw new TypeError(
+        'To repair something, the version store needs a method "bumpAlone()", see VersionStore',
+      );
+    }
   }
 
   // -- Critical operations -------------------------------------------------------------------------
@@ -590,6 +779,18 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
     return dataset;
   }
 }
+
+/** For somebody who may change it. The original is still needed. */
+const copyOfView = (view: View): View => Object.freeze({ ...view, scope: copyOf(view.scope) });
+
+/**
+ * The order in which rows are locked. It has to be the same everywhere, or two transactions could
+ * wait for each other.
+ */
+const inOrder = (keys: readonly RevisionKey[]): RevisionKey[] =>
+  [...keys].sort(
+    (a, b) => byCodePoint(a.partition, b.partition) || byCodePoint(a.dataset, b.dataset),
+  );
 
 /** Lets a limited number of tasks run at the same time, in the order they came. */
 class Slots {

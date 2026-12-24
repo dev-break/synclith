@@ -20,7 +20,8 @@ under load, databases spread over regions, failover.
 being notified.
 
 **Changes nobody reports.** A change that bypasses `track()`, `bump()` and triggers is invisible to clients, and to the
-response cache of the server. This is the most likely mistake in an integration.
+response cache of the server. This is the most likely mistake in an integration. [Audits](server.md#finding-changes-nobody-has-reported) find
+such changes, but later, and only for data that the process has in memory.
 
 **The first load.** With nothing cached, Synclith saves requests but still needs one round trip and the queries.
 See the [benchmarks](benchmarks.md).

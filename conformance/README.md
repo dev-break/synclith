@@ -2,14 +2,14 @@
 
 Every client of Synclith works with every server. This is where it is proven, not just intended.
 
-| Suite                      | What it checks                                                                            |
-| -------------------------- | ----------------------------------------------------------------------------------------- |
-| `test/server.ts`           | What a server has to do, from the outside: HTTP, WebSocket, versions, permissions, limits |
-| `test/combinations.ts`     | The same application in Vue and in React, each with the servers in Python and Node.js     |
-| `test/shared.test.ts`      | Servers in different languages that share one database, on SQLite and PostgreSQL          |
-| `test/schema.test.ts`      | The [schema](../protocol/protocol.schema.json) and the vectors describe the same protocol |
-| `e2e/examples.spec.ts`     | The [examples](../examples/README.md) in Chromium, in all four combinations               |
-| Unit tests of each package | The [vectors](../protocol) for versions, digests and messages                             |
+| Suite                      | What it checks                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `test/server.ts`           | What a server has to do, from the outside: HTTP, WebSocket, versions, permissions, limits       |
+| `test/combinations.ts`     | The same application in Vue and in React, each with the servers in Python and Node.js           |
+| `test/shared.test.ts`      | Servers in different languages that share one database, on SQLite and PostgreSQL                |
+| `test/schema.test.ts`      | The [schema](../protocol/protocol.schema.json) and the vectors describe the same protocol       |
+| `e2e/examples.spec.ts`     | The [examples](../examples/README.md) in Chromium, Firefox and WebKit, in all four combinations |
+| Unit tests of each package | The [vectors](../protocol) for versions, digests and messages                                   |
 
 ```bash
 npm run build:packages && npm run test:conformance

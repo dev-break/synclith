@@ -2,15 +2,15 @@
 
 ## What runs
 
-| Suite                                | Tests | What it covers                                                                       |
-| ------------------------------------ | ----- | ------------------------------------------------------------------------------------ |
-| Client, `packages/client/test`       | 196   | Engine, storage, tabs, channel, transport, and the real Python server                |
-| Vue, `packages/vue/test`             | 12    | Composables, rendering on a server, Pinia, Vuex                                      |
-| React, `packages/react/test`         | 14    | Hooks, strict mode, hydration, hidden content, Redux, Zustand                        |
-| Python, `packages/server/tests`      | 232   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes  |
-| Node.js, `packages/server-node/test` | 286   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`      |
-| Conformance, `conformance/test`      | 263   | Every server against the protocol, every client with every server, a shared database |
-| Browser, `e2e`                       | 99    | Both demo applications, and the examples in all combinations, in Chromium            |
+| Suite                                | Tests | What it covers                                                                                |
+| ------------------------------------ | ----- | --------------------------------------------------------------------------------------------- |
+| Client, `packages/client/test`       | 196   | Engine, storage, tabs, channel, transport, and the real Python server                         |
+| Vue, `packages/vue/test`             | 12    | Composables, rendering on a server, Pinia, Vuex                                               |
+| React, `packages/react/test`         | 14    | Hooks, strict mode, hydration, hidden content, Redux, Zustand                                 |
+| Python, `packages/server/tests`      | 270   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes           |
+| Node.js, `packages/server-node/test` | 325   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`               |
+| Conformance, `conformance/test`      | 263   | Every server against the protocol, every client with every server, a shared database          |
+| Browser, `e2e`                       | 245   | Both demo applications, and the examples in all combinations, in Chromium, Firefox and WebKit |
 
 How to run them is described in [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
 
@@ -49,6 +49,7 @@ connected. The client must not notice, and must not download anything twice.
 | Browser storage unavailable or full     | `storage.test.ts`, `optimized.spec.ts` "cache"                                                           |
 | Rolled back transactions and savepoints | `test_sqlalchemy.py`                                                                                     |
 | Critical operations with outdated data  | `test_sqlalchemy.py`, `test_starlette.py`, `stores.test.ts`, `optimized.spec.ts`, `baseline.spec.ts`     |
+| Changes nobody has reported             | `test_audit.py`, `audit.test.ts`, `stores.test.ts`                                                       |
 | Any client with any server              | `conformance/test/combinations.ts`, `examples.spec.ts`                                                   |
 | Python and Node.js with one database    | `conformance/test/shared.test.ts`                                                                        |
 | Everything at once, at random           | `chaos.test.ts`                                                                                          |
@@ -65,10 +66,10 @@ React 18.0 and 19. Last complete run by hand on 2026-12-24, on macOS with an App
 | Suite                                                    | Result                        |
 | -------------------------------------------------------- | ----------------------------- |
 | Client, Vue and React, Node.js 24.21                     | 196, 12, 14 passed            |
-| Node.js server, SQLite and PostgreSQL 17                 | 286 passed                    |
-| Python server, Python 3.13, SQLite and PostgreSQL 17     | 230 passed, 2 skipped¹        |
+| Node.js server, SQLite and PostgreSQL 17                 | 325 passed                    |
+| Python server, Python 3.13, SQLite and PostgreSQL 17     | 268 passed, 2 skipped¹        |
 | Conformance, SQLite and PostgreSQL 17                    | 263 passed                    |
-| Browser, Chromium 161                                    | 99 passed                     |
+| Browser, Chromium 161, Firefox 162, WebKit 27.2          | 99, 73, 73 passed             |
 | Accessibility (axe), all pages of both demo applications | no violations                 |
 | Docker images behind Traefik with TLS and HTTP/2         | checked by hand on 2026-12-23 |
 
@@ -87,7 +88,7 @@ The last three were found by an independent review, not by the tests that existe
 
 ## Not covered
 
-- Firefox and Safari. Only Chromium is tested automatically.
+- Safari itself. What is tested is its engine, WebKit, in the build that comes with Playwright.
 - Mobile browsers and how they suspend pages.
 - Long-running operation over days.
 - More than two server processes.

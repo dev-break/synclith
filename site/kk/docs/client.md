@@ -345,3 +345,5 @@ reference.onEvent((event) => {
 Chrome мен Edge 116, Firefox 124, Safari 17.4 немесе одан кейінгі нұсқалар. Шектеу `AbortSignal.any()` функциясына
 байланысты; ескірек нұсқалар қажет болса, полифилл қосыңыз. Web Locks, BroadcastChannel және IndexedDB орындалу кезінде
 міндетті емес.
+
+Әр өзгеріс Chromium, Firefox және WebKit-тің (Safari қозғалтқышы) ағымдағы нұсқаларында тексеріледі.

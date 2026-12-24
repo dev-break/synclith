@@ -7,10 +7,10 @@
 | Клиент, `packages/client/test`       | 196       | Өзек, сақтау орны, қойындылар, арна, транспорт және нақты Python сервері                           |
 | Vue, `packages/vue/test`             | 12        | Composable функциялары, серверде рендерлеу, Pinia, Vuex                                            |
 | React, `packages/react/test`         | 14        | Хуктар, қатаң режим, гидратация, жасырылған мазмұн, Redux, Zustand                                 |
-| Python, `packages/server/tests`      | 232       | Протокол, транзакциялар, өзгерістерді қадағалау, хабарландырулар, HTTP, WebSocket, бірнеше процесс |
-| Node.js, `packages/server-node/test` | 286       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
+| Python, `packages/server/tests`      | 270       | Протокол, транзакциялар, өзгерістерді қадағалау, хабарландырулар, HTTP, WebSocket, бірнеше процесс |
+| Node.js, `packages/server-node/test` | 325       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
 | Сәйкестік, `conformance/test`        | 263       | Әр сервер протоколға қарсы, әр клиент әр сервермен, ортақ дерекқор                                 |
-| Браузер, `e2e`                       | 99        | Екі демо қолданба және барлық үйлесімдегі мысалдар, Chromium-да                                    |
+| Браузер, `e2e`                       | 245       | Екі демо қолданба және барлық үйлесімдегі мысалдар, Chromium, Firefox және WebKit-те               |
 
 Оларды қалай іске қосу керектігі [CONTRIBUTING.md](../CONTRIBUTING.md#running-things) файлында сипатталған.
 
@@ -49,6 +49,7 @@
 | Браузердегі сақтау орны қолжетімсіз немесе толы   | `storage.test.ts`, `optimized.spec.ts` "cache"                                                           |
 | Кері қайтарылған транзакциялар мен savepoint-тер  | `test_sqlalchemy.py`                                                                                     |
 | Ескірген деректермен жасалған маңызды операциялар | `test_sqlalchemy.py`, `test_starlette.py`, `stores.test.ts`, `optimized.spec.ts`, `baseline.spec.ts`     |
+| Ешкім хабарламаған өзгерістер                     | `test_audit.py`, `audit.test.ts`, `stores.test.ts`                                                       |
 | Кез келген клиент кез келген сервермен            | `conformance/test/combinations.ts`, `examples.spec.ts`                                                   |
 | Python мен Node.js бір дерекқормен                | `conformance/test/shared.test.ts`                                                                        |
 | Бәрі бірден, кездейсоқ түрде                      | `chaos.test.ts`                                                                                          |
@@ -66,10 +67,10 @@
 | Жиынтық                                                                    | Нәтиже                            |
 | -------------------------------------------------------------------------- | --------------------------------- |
 | Клиент, Vue және React, Node.js 24.21                                      | 196, 12, 14 өтті                  |
-| Node.js сервері, SQLite және PostgreSQL 17                                 | 286 өтті                          |
-| Python сервері, Python 3.13, SQLite және PostgreSQL 17                     | 230 өтті, 2 өткізіп жіберілді¹    |
+| Node.js сервері, SQLite және PostgreSQL 17                                 | 325 өтті                          |
+| Python сервері, Python 3.13, SQLite және PostgreSQL 17                     | 268 өтті, 2 өткізіп жіберілді¹    |
 | Сәйкестік, SQLite және PostgreSQL 17                                       | 263 өтті                          |
-| Браузер, Chromium 161                                                      | 99 өтті                           |
+| Браузер, Chromium 161, Firefox 162, WebKit 27.2                            | 99, 73, 73 өтті                   |
 | Арнайы мүмкіндіктер (accessibility, axe), екі демо қолданбаның барлық беті | бұзушылық жоқ                     |
 | TLS және HTTP/2 қолданатын Traefik артындағы Docker образдары              | 2026-12-23 күні қолмен тексерілді |
 
@@ -90,7 +91,7 @@
 
 ## Қамтылмағаны {#not-covered}
 
-- Firefox және Safari. Автоматты түрде тек Chromium тексеріледі.
+- Safari-дің өзі. Оның WebKit қозғалтқышы ғана, Playwright-пен бірге келетін жинақта тексеріледі.
 - Мобильді браузерлер және олардың беттерді қалай тоқтата тұратыны.
 - Бірнеше күнге созылатын үздіксіз жұмыс.
 - Екіден көп сервер процесі.

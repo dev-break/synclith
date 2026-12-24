@@ -121,6 +121,45 @@ for statement in postgres_triggers(store, "departments", "departments", partitio
 Put the statements into a migration. The triggers fire once per SQL statement, not once per row. Use either triggers or
 `track()` for a table.
 
+### Finding changes nobody has reported
+
+A change that bypasses all of this keeps its version. Clients keep the old data, the memory of the server does too, and
+`require_current()` accepts it. An audit finds such changes. It calls the loaders again and compares the result with what this
+process has delivered under the same version:
+
+```python
+sync = Synclith(store, identify=identify, audit_interval=600)
+```
+
+While clients are connected by WebSocket, everything in memory is audited every ten minutes. For whatever has changed without a new
+version, this counts `unreported_changes` and logs a warning, again each time until there is a new version. Find out who has written
+to the table, and add `track()`, `bump()` or a trigger there.
+
+With `audit_repair=True`, the audit creates the missing version itself, and clients replace their copies. Take it as a safety net
+and not as a way to detect changes: until the next audit, everybody works with outdated data.
+
+In a test, call the audit yourself. This shows whether an import, a script or an admin tool reports its changes:
+
+```python
+async def test_nightly_import_reports_its_changes():
+    await sync.fetch(user, "countries")  # now there is something to compare with
+    run_nightly_import()
+    assert await sync.audit() == []
+```
+
+What to know about audits:
+
+- They cover what this process has in memory. A change made before it has delivered a dataset, or right before a restart, goes
+  unnoticed. `payload_cache_size` must not be 0.
+- A loader has to return the same for the same data, so sort in the query. If only the order differs, or the result is another
+  one a second later, an audit cannot tell. It counts `audits_inconclusive`.
+- What changes with time but more slowly, such as the current date, looks like a change nobody has reported. Leave it out.
+- Regular audits call loaders outside of any request, one after the other, for every dataset, partition and scope in memory. A
+  loader has to get by with its view. What a middleware keeps elsewhere, such as the current tenant, is not there.
+- `audit()` returns what has certainly changed. Loaders that fail and audits without a result are not in the list, but in
+  the log and in the counters.
+- To repair something, a version store of your own needs the method `bump_alone()`.
+
 ## Permissions
 
 Permissions are evaluated for every request, so nobody receives anything they may not see. To make a change
@@ -234,34 +273,38 @@ sync = Synclith(
 )
 ```
 
-| Counter                                                                                             | Meaning                                   |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `sync_requests`                                                                                     | Requests to `/sync`                       |
-| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                       |
-| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                              |
-| `payload_cache_hits`                                                                                | Answers without a loader call             |
-| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                |
-| `notifications_sent`, `notifications_failed`                                                        | Delivery                                  |
-| `polls`, `poll_failures`                                                                            | Looks at the version table                |
-| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                   |
-| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()` |
+| Counter                                                                                             | Meaning                                        |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `sync_requests`                                                                                     | Requests to `/sync`                            |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                            |
+| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                                   |
+| `payload_cache_hits`                                                                                | Answers without a loader call                  |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                     |
+| `notifications_sent`, `notifications_failed`                                                        | Delivery                                       |
+| `polls`, `poll_failures`                                                                            | Looks at the version table                     |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                        |
+| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()`      |
+| `audits`, `audit_failures`                                                                          | [Audits](#finding-changes-nobody-has-reported) |
+| `unreported_changes`, `audits_inconclusive`                                                         | What they have found                           |
 
 `len(sync.connections)` is the number of clients connected right now. Worth an alert: `load_failures`, `poll_failures`,
-and `rejected_origins`, which usually points to a misconfigured proxy.
+`unreported_changes`, and `rejected_origins`, which usually points to a misconfigured proxy.
 
 ## Options
 
-| Option                    | Default  | Meaning                                                                           |
-| ------------------------- | -------- | --------------------------------------------------------------------------------- |
-| `store`                   | memory   | Where revisions live                                                              |
-| `identify`                | required | Stable identity of a user, including the tenant                                   |
-| `secret`                  |          | Key for the digests that browsers get to see. Set it.                             |
-| `payload_cache_size`      | 256      | Serialized datasets kept in memory. They are keyed by version and never outdated. |
-| `max_concurrent_loads`    | 8        | Loaders running at the same time. Keep it below the size of your connection pool. |
-| `poll_interval`           | 1.0      | Seconds between looks at the version table                                        |
-| `heartbeat_interval`      | 20.0     | Seconds between messages on idle connections                                      |
-| `reauthenticate_interval` | 60.0     | Seconds until the credentials of a connection are checked again                   |
-| `on_event`                |          | Receives every metric                                                             |
+| Option                    | Default  | Meaning                                                                                                                                 |
+| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `store`                   | memory   | Where revisions live                                                                                                                    |
+| `identify`                | required | Stable identity of a user, including the tenant                                                                                         |
+| `secret`                  |          | Key for the digests that browsers get to see. Set it.                                                                                   |
+| `payload_cache_size`      | 256      | Serialized datasets kept in memory. They are keyed by version and never outdated.                                                       |
+| `max_concurrent_loads`    | 8        | Loaders running at the same time. Keep it below the size of your connection pool.                                                       |
+| `poll_interval`           | 1.0      | Seconds between looks at the version table                                                                                              |
+| `heartbeat_interval`      | 20.0     | Seconds between messages on idle connections                                                                                            |
+| `reauthenticate_interval` | 60.0     | Seconds until the credentials of a connection are checked again                                                                         |
+| `audit_interval`          | 0        | Seconds until what is in memory is [audited](#finding-changes-nobody-has-reported) again, while clients are connected. 0 disables them. |
+| `audit_repair`            | `False`  | These audits create a new version for what they find. If you call one yourself: `audit(repair=True)`                                    |
+| `on_event`                |          | Receives every metric                                                                                                                   |
 
 **After restoring a database backup**, call `await sync.rotate_epoch()`. Revisions would otherwise repeat with
 different content, and clients could not tell.

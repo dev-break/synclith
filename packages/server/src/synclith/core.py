@@ -9,16 +9,24 @@ import hmac
 import inspect
 import itertools
 import json
+import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any, Generic, TypeVar, cast
 
+from .audit import has_changed
 from .errors import ContextMismatchError, ProtocolError, StaleReferenceError, SynclithError
-from .hub import Connection, Hub, Reauthenticate, Send
+from .hub import READ_TIMEOUT, Connection, Hub, Reauthenticate, Send
 from .metrics import EventHook, Metrics, logger
-from .store import MemoryVersionStore, Snapshot, VersionStore, access_key, partition_key
+from .store import (
+    MemoryVersionStore,
+    Snapshot,
+    VersionStore,
+    access_key,
+    partition_key,
+)
 from .version import Version
 
 P = TypeVar("P")
@@ -28,6 +36,12 @@ PayloadKey = tuple[str, int, str]
 
 PROTOCOL_VERSION = 1
 MAX_DATASETS_PER_REQUEST = 500
+
+#: Seconds until an audit loads something again that seems to have changed. Data that contains
+#: the current time is another one by then, and therefore no proof.
+AUDIT_PAUSE = 1.1
+#: A loader that never returns would otherwise be the last thing that is audited.
+AUDIT_LOAD_TIMEOUT = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +94,21 @@ class _Resolved(Generic[P]):
             snapshot.revision(self.dataset.name, self.view.partition),
         )
 
+    def copy_view(self) -> View:
+        """A view for somebody who may change it. This one is still needed."""
+        return replace(self.view, scope=copy.deepcopy(self.view.scope))
+
+
+@dataclass(slots=True)
+class _Payload(Generic[P]):
+    """What is delivered from memory, and everything needed to load it again."""
+
+    item: _Resolved[P]
+    version: str
+    data: bytes
+    #: When it was loaded or audited last.
+    checked_at: float = field(default_factory=time.monotonic)
+
 
 class Synclith(Generic[P]):
     """Entry point of the server library.
@@ -101,6 +130,9 @@ class Synclith(Generic[P]):
         heartbeat_interval: Seconds between keep-alive messages on idle connections.
         reauthenticate_interval: Seconds after which a connection's credentials are
             checked again.
+        audit_interval: Seconds after which everything in memory is audited again while
+            clients are connected, see :meth:`audit`. ``0``, the default, disables that.
+        audit_repair: Whether these audits create a new version for what they find.
         on_event: Called as ``on_event(name, details)`` for every recorded metric.
     """
 
@@ -115,6 +147,8 @@ class Synclith(Generic[P]):
         poll_interval: float = 1.0,
         heartbeat_interval: float = 20.0,
         reauthenticate_interval: float = 60.0,
+        audit_interval: float = 0.0,
+        audit_repair: bool = False,
         on_event: EventHook | None = None,
     ) -> None:
         self.store: VersionStore = store if store is not None else MemoryVersionStore()
@@ -123,8 +157,10 @@ class Synclith(Generic[P]):
         self._secret = secret.encode() if isinstance(secret, str) else (secret or b"")
         self._datasets: dict[str, Dataset[P]] = {}
         self._registrations = itertools.count(1)
-        self._payloads: OrderedDict[PayloadKey, bytes] = OrderedDict()
+        self._payloads: OrderedDict[PayloadKey, _Payload[P]] = OrderedDict()
         self._payload_cache_size = payload_cache_size
+        if audit_interval > 0:
+            self._check_audits(repair=audit_repair)
         self._loading: dict[PayloadKey, asyncio.Task[bytes]] = {}
         self._load_slots = asyncio.Semaphore(max_concurrent_loads)
         self._hub: Hub[P] = Hub(
@@ -132,6 +168,8 @@ class Synclith(Generic[P]):
             poll_interval=poll_interval,
             heartbeat_interval=heartbeat_interval,
             reauthenticate_interval=reauthenticate_interval,
+            audit_interval=audit_interval,
+            audit_repair=audit_repair,
         )
 
     # -- Registration -----------------------------------------------------------------
@@ -408,7 +446,7 @@ class Synclith(Generic[P]):
         if cached is not None:
             self._payloads.move_to_end(key)
             self.metrics.record("payload_cache_hits", dataset=item.dataset.name)
-            return cached
+            return cached.data
         # Many clients ask for the same new version right after a notification. They all
         # wait for one loader call.
         task = self._loading.get(key)
@@ -424,12 +462,24 @@ class Synclith(Generic[P]):
             task.exception()  # Mark as retrieved even if every waiting client went away.
 
     async def _load(self, item: _Resolved[P], key: PayloadKey) -> bytes:
+        data = await self._run_loader(item)
+        # Not if the dataset was withdrawn in the meantime.
+        if self._payload_cache_size > 0 and self._is_registered(item):
+            self._payloads[key] = _Payload(item, key[2], data)
+            while len(self._payloads) > self._payload_cache_size:
+                self._payloads.popitem(last=False)
+        return data
+
+    def _is_registered(self, item: _Resolved[P]) -> bool:
+        return self._datasets.get(item.dataset.name) is item.dataset
+
+    async def _run_loader(self, item: _Resolved[P]) -> bytes:
         name = item.dataset.name
         async with self._load_slots:
             started = asyncio.get_running_loop().time()
             try:
                 # NaN and Infinity are not JSON. Browsers would reject the whole response.
-                data = _dumps(await item.dataset.load(item.view), allow_nan=False)
+                data = _dumps(await item.dataset.load(item.copy_view()), allow_nan=False)
             except Exception as error:
                 self.metrics.record("load_failures", dataset=name)
                 logger.exception("Loading reference dataset %r failed", name)
@@ -437,12 +487,157 @@ class Synclith(Generic[P]):
         elapsed = asyncio.get_running_loop().time() - started
         self.metrics.record("loads", dataset=name)
         self.metrics.record("load_seconds", elapsed, dataset=name)
-        # Not if the dataset was withdrawn in the meantime.
-        if self._payload_cache_size > 0 and self._datasets.get(name) is item.dataset:
-            self._payloads[key] = data
-            while len(self._payloads) > self._payload_cache_size:
-                self._payloads.popitem(last=False)
         return data
+
+    # -- Audits -----------------------------------------------------------------------------
+
+    async def audit(self, *, repair: bool = False) -> list[View]:
+        """Look for data that has changed without a new version.
+
+        Clients cannot notice such a change, and neither can this server, which keeps
+        delivering what it has in memory. The usual reason is something that writes to the
+        tables without ``track()``, ``bump()`` or a trigger.
+
+        Everything this process keeps in memory under a current version is loaded once more
+        and compared. What it has not delivered yet, or no longer remembers, is not covered.
+
+        ::
+
+            await sync.fetch(user, "countries")
+            run_the_nightly_import()
+            assert await sync.audit() == []
+
+        Args:
+            repair: Create a new version for whatever is found, so that clients replace
+                their copies.
+
+        Returns:
+            The views whose data has changed. A dataset whose loader fails or returns
+            something else each time is not among them, but logged, and counted in the
+            metrics.
+        """
+        self._check_audits(repair=repair)
+        return await self._audit(list(self._payloads.values()), repair, lambda: True)
+
+    async def _audit_due(
+        self, interval: float, repair: bool, is_wanted: Callable[[], bool]
+    ) -> float:
+        """Audit what nobody has looked at for ``interval`` seconds.
+
+        Every payload has its own time. Processes that were started together therefore do not
+        load the same at the same moment, and an audit that ends early continues where it was.
+
+        Returns:
+            Seconds until there is something to do again.
+        """
+        now = time.monotonic()
+        due = [kept for kept in self._payloads.values() if kept.checked_at + interval <= now]
+        await self._audit(due, repair, is_wanted)
+        now = time.monotonic()
+        # Whatever is loaded from here on is due after that.
+        oldest = min((kept.checked_at for kept in self._payloads.values()), default=now)
+        return max(0.0, oldest + interval - now)
+
+    async def _audit(
+        self, payloads: list[_Payload[P]], repair: bool, is_wanted: Callable[[], bool]
+    ) -> list[View]:
+        if not payloads:
+            return []
+        snapshot = await self._read_for_audit(payloads)
+        suspects: list[tuple[_Payload[P], bytes]] = []
+        for kept in payloads:
+            if not is_wanted():
+                break
+            kept.checked_at = time.monotonic()
+            if not self._is_current(kept, snapshot):
+                continue
+            now = await self._load_for_audit(kept.item)
+            if now is None:
+                continue
+            self.metrics.record("audits", dataset=kept.item.dataset.name)
+            if now != kept.data:
+                suspects.append((kept, now))
+        if not suspects:
+            return []
+
+        await asyncio.sleep(AUDIT_PAUSE)
+        seen = [(kept, now, await self._load_for_audit(kept.item)) for kept, now in suspects]
+        # Read last. A change that was reported is committed together with its version, so if a
+        # version is still the same, none of the calls above can have seen one.
+        snapshot = await self._read_for_audit([kept for kept, _ in suspects])
+        found: list[_Resolved[P]] = []
+        unclear: set[str] = set()
+        for kept, now, again in seen:
+            if again is None or not self._is_current(kept, snapshot):
+                continue
+            name, partition = kept.item.dataset.name, kept.item.view.partition
+            # In a thread, because comparing thousands of rows takes a while.
+            if await asyncio.to_thread(has_changed, kept.data, now, again):
+                found.append(kept.item)
+                self.metrics.record("unreported_changes", dataset=name, partition=partition)
+            else:
+                unclear.add(name)
+                self.metrics.record("audits_inconclusive", dataset=name, partition=partition)
+
+        for name in dict.fromkeys(item.dataset.name for item in found):
+            logger.warning(
+                "Reference dataset %r has changed, but its version has not, so clients keep "
+                "outdated data. Something writes to its tables without track(), bump() or a "
+                "trigger, or the data depends on more than the tables",
+                name,
+            )
+        for name in sorted(unclear):
+            logger.warning(
+                "Reference dataset %r cannot be audited: its loader returns the same data in "
+                "another order, or something else each time",
+                name,
+            )
+        if repair and found:
+            # The protocol of stores does not ask for it, see _check_audits().
+            bump_alone = getattr(self.store, "bump_alone")  # noqa: B009
+            await bump_alone(
+                {(partition_key(item.view.partition), item.dataset.name) for item in found}
+            )
+            self.nudge()
+        return [item.copy_view() for item in found]
+
+    async def _read_for_audit(self, payloads: Iterable[_Payload[P]]) -> Snapshot:
+        async with asyncio.timeout(READ_TIMEOUT):
+            return await self._read_for(kept.item for kept in payloads)
+
+    def _is_current(self, kept: _Payload[P], snapshot: Snapshot) -> bool:
+        return self._is_registered(kept.item) and str(kept.item.version(snapshot)) == kept.version
+
+    async def _load_for_audit(self, item: _Resolved[P]) -> bytes | None:
+        """Call the loader. A failure is counted and logged as always, and nothing else."""
+        # In a task of its own. If the loader is cancelled, for whatever reason, the audit must
+        # not be.
+        task = asyncio.create_task(self._run_loader(item))
+        try:
+            await asyncio.wait({task}, timeout=AUDIT_LOAD_TIMEOUT)
+        finally:
+            is_done = task.done()
+            task.cancel()
+        if is_done and not task.cancelled():
+            return None if task.exception() else task.result()
+        self.metrics.record("load_failures", dataset=item.dataset.name)
+        logger.error(
+            "Loading reference dataset %r for an audit was cancelled or took too long",
+            item.dataset.name,
+        )
+        return None
+
+    def _check_audits(self, *, repair: bool) -> None:
+        if self._payload_cache_size <= 0:
+            raise ValueError(
+                "An audit compares with the payloads in memory, so 'payload_cache_size' must "
+                "not be 0"
+            )
+        if repair and not hasattr(self.store, "bump_alone"):
+            raise TypeError(
+                "To repair something, the version store needs a method 'bump_alone()', see "
+                "synclith.VersionStore"
+            )
 
     # -- Critical operations --------------------------------------------------------------
 

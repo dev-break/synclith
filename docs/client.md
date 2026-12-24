@@ -339,3 +339,5 @@ through. The usual cause is a proxy that does not pass WebSockets on.
 
 Chrome and Edge 116, Firefox 124, Safari 17.4 or later. The limit is `AbortSignal.any()`; add a polyfill if you
 need older versions. Web Locks, BroadcastChannel and IndexedDB are optional at runtime.
+
+Every change is tested in the current versions of Chromium, Firefox and WebKit, the engine of Safari.

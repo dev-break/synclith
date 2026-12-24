@@ -55,6 +55,14 @@ class VersionStore(Protocol):
 
     ``tx`` is whatever the store uses to join the caller's transaction (a SQLAlchemy
     session or connection for the bundled SQL store, nothing for the in-memory one).
+
+    Two more methods are optional:
+
+    * ``async bump_alone(keys)`` increases revisions in a transaction of its own, for data
+      that has been committed already. Audits need it to repair what they find.
+    * ``call_after_commit(tx, callback)`` runs ``callback`` once ``tx`` has committed, and
+      returns whether that is possible. Changes are then announced without waiting for the
+      next poll.
     """
 
     async def read(self, partitions: Collection[str]) -> Snapshot:
@@ -103,6 +111,10 @@ class MemoryVersionStore:
         with self._lock:
             for key in keys:
                 self._revisions[key] = self._revisions.get(key, 0) + 1
+
+    async def bump_alone(self, keys: Iterable[RevisionKey]) -> None:
+        """Increase revisions. Without transactions, this is the same as :meth:`bump`."""
+        self.bump(keys)
 
     @staticmethod
     def _reject(tx: Any) -> None:

@@ -7,10 +7,10 @@
 | Клиент, `packages/client/test`       | 196   | Движок, хранилище, вкладки, канал, транспорт и настоящий сервер на Python                       |
 | Vue, `packages/vue/test`             | 12    | Composables, рендеринг на сервере, Pinia, Vuex                                                  |
 | React, `packages/react/test`         | 14    | Хуки, строгий режим, гидратация, скрытое содержимое, Redux, Zustand                             |
-| Python, `packages/server/tests`      | 232   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
-| Node.js, `packages/server-node/test` | 286   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
+| Python, `packages/server/tests`      | 270   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
+| Node.js, `packages/server-node/test` | 325   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
 | Соответствие, `conformance/test`     | 263   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
-| Браузер, `e2e`                       | 99    | Оба демо-приложения и примеры во всех сочетаниях, в Chromium                                    |
+| Браузер, `e2e`                       | 245   | Оба демо-приложения и примеры во всех сочетаниях, в Chromium, Firefox и WebKit                  |
 
 Как их запускать, описано в [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
 
@@ -49,6 +49,7 @@
 | Хранилище браузера недоступно или заполнено | `storage.test.ts`, `optimized.spec.ts` "cache"                                                           |
 | Откат транзакций и точек сохранения         | `test_sqlalchemy.py`                                                                                     |
 | Критичные операции с устаревшими данными    | `test_sqlalchemy.py`, `test_starlette.py`, `stores.test.ts`, `optimized.spec.ts`, `baseline.spec.ts`     |
+| Изменения, о которых никто не сообщил       | `test_audit.py`, `audit.test.ts`, `stores.test.ts`                                                       |
 | Любой клиент с любым сервером               | `conformance/test/combinations.ts`, `examples.spec.ts`                                                   |
 | Python и Node.js с одной базой данных       | `conformance/test/shared.test.ts`                                                                        |
 | Всё сразу, в случайном порядке              | `chaos.test.ts`                                                                                          |
@@ -66,10 +67,10 @@
 | Набор                                                 | Результат                    |
 | ----------------------------------------------------- | ---------------------------- |
 | Клиент, Vue и React, Node.js 24.21                    | 196, 12, 14 пройдено         |
-| Сервер на Node.js, SQLite и PostgreSQL 17             | 286 пройдено                 |
-| Сервер на Python 3.13, SQLite и PostgreSQL 17         | 230 пройдено, 2 пропущено¹   |
+| Сервер на Node.js, SQLite и PostgreSQL 17             | 325 пройдено                 |
+| Сервер на Python 3.13, SQLite и PostgreSQL 17         | 268 пройдено, 2 пропущено¹   |
 | Соответствие, SQLite и PostgreSQL 17                  | 263 пройдено                 |
-| Браузер, Chromium 161                                 | 99 пройдено                  |
+| Браузер, Chromium 161, Firefox 162, WebKit 27.2       | 99, 73, 73 пройдено          |
 | Доступность (axe), все страницы обоих демо-приложений | нарушений нет                |
 | Docker-образы за Traefik с TLS и HTTP/2               | проверено вручную 2026-12-23 |
 
@@ -90,7 +91,7 @@
 
 ## Что не покрыто {#not-covered}
 
-- Firefox и Safari. Автоматически тестируется только Chromium.
+- Сам Safari. Проверяется его движок WebKit в сборке, которая поставляется с Playwright.
 - Мобильные браузеры и то, как они приостанавливают страницы.
 - Непрерывная работа в течение нескольких дней.
 - Больше двух процессов сервера.

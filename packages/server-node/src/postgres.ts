@@ -239,6 +239,10 @@ DO UPDATE SET "revision" = v."revision" + 1, "changed_at" = now()`,
     await this.#join(tx);
   }
 
+  async bumpAlone(keys: readonly RevisionKey[]): Promise<void> {
+    await this.transaction((tx) => this.bump(keys, tx));
+  }
+
   async rotateEpoch(): Promise<string> {
     const epoch = newEpoch();
     await this.#pool.query(

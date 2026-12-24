@@ -59,7 +59,8 @@ npm run example -- react node
 | `npm run lint && npm run typecheck && npm run format:check` | Static checks for TypeScript            |
 | `.venv/bin/ruff check . && .venv/bin/ruff format --check .` | Static checks for Python                |
 
-The browser tests need Chromium once: `npx playwright install chromium`. The tests with `better-sqlite3` need its binary:
+The browser tests need three browsers once: `npx playwright install chromium firefox webkit`. With
+`SYNCLITH_BROWSER=firefox`, they run in that one only. The tests with `better-sqlite3` need its binary:
 `npm rebuild better-sqlite3`.
 
 Server tests also run on PostgreSQL if you point them at a disposable database:
