@@ -8,7 +8,7 @@
 | Vue, `packages/vue/test`             | 12    | Composables, рендеринг на сервере, Pinia, Vuex                                                  |
 | React, `packages/react/test`         | 14    | Хуки, строгий режим, гидратация, скрытое содержимое, Redux, Zustand                             |
 | Python, `packages/server/tests`      | 276   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
-| Node.js, `packages/server-node/test` | 330   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
+| Node.js, `packages/server-node/test` | 331   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
 | Соответствие, `conformance/test`     | 263   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
 | Браузер, `e2e`                       | 245   | Оба демо-приложения и примеры во всех сочетаниях, в Chromium, Firefox и WebKit                  |
 
@@ -67,7 +67,7 @@
 | Набор                                                 | Результат                    |
 | ----------------------------------------------------- | ---------------------------- |
 | Клиент, Vue и React, Node.js 24.21                    | 196, 12, 14 пройдено         |
-| Сервер на Node.js, SQLite и PostgreSQL 17             | 330 пройдено                 |
+| Сервер на Node.js, SQLite и PostgreSQL 17             | 331 пройдено                 |
 | Сервер на Python 3.13, SQLite и PostgreSQL 17         | 274 пройдено, 2 пропущено¹   |
 | Соответствие, SQLite и PostgreSQL 17                  | 263 пройдено                 |
 | Браузер, Chromium 161, Firefox 162, WebKit 27.2       | 99, 73, 73 пройдено          |

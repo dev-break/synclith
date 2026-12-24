@@ -8,7 +8,7 @@
 | Vue, `packages/vue/test`             | 12        | Composable функциялары, серверде рендерлеу, Pinia, Vuex                                            |
 | React, `packages/react/test`         | 14        | Хуктар, қатаң режим, гидратация, жасырылған мазмұн, Redux, Zustand                                 |
 | Python, `packages/server/tests`      | 276       | Протокол, транзакциялар, өзгерістерді қадағалау, хабарландырулар, HTTP, WebSocket, бірнеше процесс |
-| Node.js, `packages/server-node/test` | 330       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
+| Node.js, `packages/server-node/test` | 331       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
 | Сәйкестік, `conformance/test`        | 263       | Әр сервер протоколға қарсы, әр клиент әр сервермен, ортақ дерекқор                                 |
 | Браузер, `e2e`                       | 245       | Екі демо қолданба және барлық үйлесімдегі мысалдар, Chromium, Firefox және WebKit-те               |
 
@@ -67,7 +67,7 @@
 | Жиынтық                                                                    | Нәтиже                            |
 | -------------------------------------------------------------------------- | --------------------------------- |
 | Клиент, Vue және React, Node.js 24.21                                      | 196, 12, 14 өтті                  |
-| Node.js сервері, SQLite және PostgreSQL 17                                 | 330 өтті                          |
+| Node.js сервері, SQLite және PostgreSQL 17                                 | 331 өтті                          |
 | Python сервері, Python 3.13, SQLite және PostgreSQL 17                     | 274 өтті, 2 өткізіп жіберілді¹    |
 | Сәйкестік, SQLite және PostgreSQL 17                                       | 263 өтті                          |
 | Браузер, Chromium 161, Firefox 162, WebKit 27.2                            | 99, 73, 73 өтті                   |

@@ -90,6 +90,16 @@ describe.concurrent('audit', () => {
     expect(await sync.versions(ALICE)).toEqual(repaired);
   });
 
+  it('repairs something once, even if two do it at the same moment', async () => {
+    const table = new Table('KZ');
+    const sync = build().dataset('countries', table.load);
+    await sync.fetch(ALICE, 'countries');
+    table.rows.push('DE');
+    const audits = [sync.audit({ repair: true }), sync.audit({ repair: true })];
+    expect(await Promise.all(audits)).toEqual([[view('countries')], []]);
+    expect((await sync.versions(ALICE))['countries']).toMatch(/\.1$/);
+  });
+
   it('covers every view, and repairs only the partition concerned', async () => {
     const names: Record<string, string[]> = { acme: ['Finance'], globex: ['Finance'] };
     const sync = build().dataset('departments', {
@@ -380,36 +390,59 @@ describe('regular audits', () => {
     await box.next('changed');
   });
 
-  it('do not call a loader again and again that hangs', async () => {
+  it('lose one call and no slot to loaders that hang', async () => {
     let release = () => {};
     let calls = 0;
-    sync = build({ maxConcurrentLoads: 2 }).dataset('hanging', () => {
-      calls += 1;
-      if (calls !== 2) return [];
-      return new Promise((resolve) => (release = () => resolve([])));
-    });
-    await sync.fetch(ALICE, 'hanging');
+    let hangs = false;
+    sync = build({ maxConcurrentLoads: 2 });
+    // As many as there are slots, and more, all from a source that no longer answers.
+    for (const name of ['a', 'b', 'c', 'd']) {
+      sync.dataset(name, () => {
+        if (!hangs) return [];
+        calls += 1;
+        return new Promise((resolve) => (release = () => resolve([])));
+      });
+      await sync.fetch(ALICE, name);
+    }
+    hangs = true;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    for (let index = 0; index < 4; index += 1) {
-      let isDone = false;
-      const auditing = sync.audit().finally(() => (isDone = true));
-      for (let turn = 0; !isDone && turn < 1000; turn += 1) {
-        await vi.advanceTimersByTimeAsync(1000);
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      expect(isDone).toBe(true);
-      expect(await auditing).toEqual([]);
+    let isDone = false;
+    const auditing = Promise.allSettled([1, 2, 3, 4, 5, 6].map(() => sync.audit())).finally(
+      () => (isDone = true),
+    );
+    for (let turn = 0; !isDone && turn < 1000; turn += 1) {
+      await vi.advanceTimersByTimeAsync(1000);
+      await new Promise((resolve) => setImmediate(resolve));
     }
     vi.useRealTimers();
-    expect(calls).toBe(2);
-    expect(counter(sync, 'load_failures')).toBe(4);
-    // Only one of the two slots is lost.
-    sync.dataset('countries', () => ['KZ']);
-    expect(await data(sync, ALICE, 'countries')).toEqual(['KZ']);
+    expect(isDone).toBe(true);
+    const [first, ...others] = (await auditing).map((result) =>
+      String((result as PromiseRejectedResult).reason),
+    );
+    expect(first).toContain('Loading "a" for an audit takes too long');
+    expect(new Set(others).size).toBe(1);
+    expect(others[0]).toContain('has still not returned');
+    expect(calls).toBe(1);
+    expect(counter(sync, 'load_failures')).toBe(1);
+
+    // Both slots are free.
+    let arrived = 0;
+    for (const name of ['countries', 'currencies']) {
+      sync.dataset(name, async () => {
+        arrived += 1;
+        await until(() => arrived === 2);
+        return ['KZ'];
+      });
+    }
+    await Promise.all(['countries', 'currencies'].map((name) => sync.fetch(ALICE, name)));
+    sync.unregister('countries');
+    sync.unregister('currencies');
+
+    hangs = false;
     release();
-    await until(() => counter(sync, 'loads') === 3);
+    await wait(5);
     expect(await sync.audit()).toEqual([]);
-    expect(calls).toBe(3);
+    expect(counter(sync, 'audits')).toBe(4);
   });
 
   it('need only short visits to find and repair something', async () => {

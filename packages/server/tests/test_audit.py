@@ -259,20 +259,17 @@ async def test_dataset_withdrawn_before_its_turn_is_not_loaded() -> None:
     assert table.loads == 1
 
 
-@pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError, "hangs"])
+@pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError])
 async def test_failing_loader_does_not_stop_the_audit_of_others(
-    failure: Any, monkeypatch: pytest.MonkeyPatch
+    failure: type[BaseException],
 ) -> None:
-    monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.1)
     sync, table = build(), Table("KZ")
     broken = False
 
     async def flaky() -> list[Any]:
-        if not broken:
-            return []
-        if failure == "hangs":
-            await asyncio.sleep(60)
-        raise failure
+        if broken:
+            raise failure
+        return []
 
     sync.register("flaky", flaky)
     sync.register("countries", table.load)
@@ -285,33 +282,63 @@ async def test_failing_loader_does_not_stop_the_audit_of_others(
     assert await data(sync, ALICE, "flaky") == []
 
 
-async def test_loader_that_hangs_is_not_called_again_and_again(
+async def test_loaders_that_hang_cost_one_call_and_no_slot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.03)
     sync, gate, calls = build(max_concurrent_loads=2), asyncio.Event(), 0
+    hangs = False
 
-    async def hanging() -> list[Any]:
+    async def upstream() -> list[Any]:
         nonlocal calls
-        calls += 1
-        if calls > 1:
+        if hangs:
+            calls += 1
             await gate.wait()
         return []
 
-    sync.register("hanging", hanging)
-    await sync.fetch(ALICE, "hanging")
-    for _ in range(4):
-        assert await sync.audit() == []
-    assert calls == 2
-    assert counters(sync, "load_failures") == [4]
-    # Only one of the two slots is lost.
-    sync.register("countries", lambda: ["KZ"])
+    # As many as there are slots, and more, all from a source that no longer answers.
+    for name in "abcd":
+        sync.register(name, upstream)
+        await sync.fetch(ALICE, name)
+    hangs = True
+    audits = await asyncio.gather(*(sync.audit() for _ in range(6)), return_exceptions=True)
+    assert "'a' for an audit takes too long" in str(audits[0])
+    assert {str(error) for error in audits[1:]} == {
+        "Loading 'a' for an audit has still not returned"
+    }
+    assert calls == 1
+    assert counters(sync, "load_failures") == [1]
+
+    # Both slots are free.
+    both = asyncio.Barrier(2)
+
+    async def healthy() -> list[str]:
+        await both.wait()
+        return ["KZ"]
+
+    for name in ("countries", "currencies"):
+        sync.register(name, healthy)
     async with asyncio.timeout(3):
-        assert await data(sync, ALICE, "countries") == ["KZ"]
+        await asyncio.gather(sync.fetch(ALICE, "countries"), sync.fetch(ALICE, "currencies"))
+    for name in ("countries", "currencies"):
+        sync.unregister(name)
+
+    hangs = False
     gate.set()
-    await until(lambda: counters(sync, "loads")[0] == 3)
+    await asyncio.sleep(0.01)
+    monkeypatch.undo()
     assert await sync.audit() == []
-    assert calls == 3
+    assert counters(sync, "audits") == [4]
+
+
+async def test_audits_at_the_same_moment_repair_something_once() -> None:
+    sync, table = build(), Table("KZ")
+    sync.register("countries", table.load)
+    await sync.fetch(ALICE, "countries")
+    table.rows.append("DE")
+    first, second = await asyncio.gather(sync.audit(repair=True), sync.audit(repair=True))
+    assert (first, second) == ([View("countries")], [])
+    assert (await sync.versions(ALICE))["countries"].endswith(".1")
 
 
 async def test_audit_that_is_cancelled_leaves_nothing_behind(
