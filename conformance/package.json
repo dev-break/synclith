@@ -10,11 +10,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/websocket": "^11.3.8",
     "@synclith/react": "*",
     "@synclith/server": "*",
     "@synclith/vue": "*",
     "ajv": "^8.20.0",
     "fake-indexeddb": "^6.2.9",
+    "fastify": "^5.12.10",
     "happy-dom": "^21.0.4",
     "pg": "^8.23.1",
     "react": "^19.3.1",

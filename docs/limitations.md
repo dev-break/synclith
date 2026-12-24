@@ -40,7 +40,7 @@ Ideas, in the order in which we would approach them. None is promised.
 
 1. `LISTEN`/`NOTIFY` as an optional signal between processes, to remove the delay
 2. A version store for MySQL and MariaDB
-3. Ready-made plugins for Fastify and NestJS
+3. A ready-made module for NestJS
 4. One WebSocket shared by all tabs, using a `SharedWorker` where available
 5. An integration for Django
 6. Deltas for datasets above a certain size

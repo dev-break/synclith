@@ -232,7 +232,7 @@ and PostgreSQL would cancel one of them.
 
 ## Frameworks
 
-The library itself knows no framework. Three small adapters connect it to all of them.
+The library itself knows no framework. Small adapters connect it to all of them.
 
 **Express, NestJS, Connect, `node:http`:** `createNodeHandler` from `@synclith/server/node`. A body that `express.json()`
 has already read is no problem. In NestJS, call `app.use('/api/synclith', handler)` in `main.ts`.
@@ -251,32 +251,63 @@ const handler = createFetchHandler(sync, {
 app.all('/api/synclith/*', (c) => handler(c.req.raw));
 ```
 
-**Fastify and everything else:** `createProtocolHandler` works with plain values. `authenticate` gets whatever you pass as
-the second argument:
+**Fastify:** `createFastifyPlugin` from `@synclith/server/fastify` brings all endpoints, including the one for WebSockets. For
+that, it needs `@fastify/websocket`, registered before it:
+
+```ts
+import websocket from '@fastify/websocket';
+import { createFastifyPlugin } from '@synclith/server/fastify';
+import fastify from 'fastify';
+
+const app = fastify();
+await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+await app.register(
+  createFastifyPlugin(sync, {
+    authenticate: (request) => userFromCookie(request.headers.cookie),
+  }),
+  { prefix: '/api/synclith' },
+);
+```
+
+Hooks of your application run before `authenticate`, so `request.cookies` is there if you use `@fastify/cookie`. Two things to
+know:
+
+- While a WebSocket is open, `authenticate` is called again and again with the request that opened it. Look the user up each
+  time. If it returned what a hook has stored once, such as `request.user`, someone who has signed out would stay connected.
+- Without `maxPayload`, `@fastify/websocket` accepts messages of 100 MB, from anybody.
+
+To do without WebSockets, pass `webSocket: false` and leave out `@fastify/websocket`.
+
+**Everything else:** `createProtocolHandler` works with plain values. `authenticate` gets whatever you pass as the second
+argument:
 
 ```ts
 import { createProtocolHandler } from '@synclith/server';
-import fastify from 'fastify';
-import type { FastifyRequest } from 'fastify';
+
+interface Incoming {
+  method: string;
+  url: string;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+}
 
 const answer = createProtocolHandler(sync, {
   basePath: '/api/synclith',
-  authenticate: (request: FastifyRequest) => userFromCookie(request.headers.cookie),
+  authenticate: (request: Incoming) => userFromCookie(request.headers['cookie']),
 });
 
-const app = fastify();
-app.all('/api/synclith/*', async (request, reply) => {
+export async function handle(request: Incoming) {
   const { status, headers, body } = await answer(
     {
       method: request.method,
       path: request.url,
-      header: (name) => request.headers[name]?.toString(),
+      header: (name) => request.headers[name],
       json: () => request.body,
     },
     request,
   );
-  return reply.code(status).headers(headers).send(body);
-});
+  return { status, headers, body }; // the way your framework wants it
+}
 ```
 
 `authenticate` returns the user, or `null` if nobody is signed in. An error with the status 401 or 403 means the same. All
@@ -285,8 +316,8 @@ proxy do it.
 
 ## WebSockets
 
-`attachWebSocket` accepts connections at `<basePath>/events`. Middleware of your framework does not see them, so
-`authenticate` has to work with the headers of the request. If users authenticate with a header, use the token from the
+`attachWebSocket` accepts connections at `<basePath>/events`. The plugin for Fastify does this by itself, and takes the same
+options. Middleware of your framework does not see the connections, so `authenticate` has to work with the headers of the request. If users authenticate with a header, use the token from the
 first message instead, because browsers cannot set headers on WebSockets:
 
 ```ts
@@ -305,8 +336,8 @@ process.on('SIGTERM', () => {
 By default, only pages from the origin that serves the application may connect. A proxy has to pass the original `Host`
 on. [Why](security.md#websocket)
 
-`serveWebSocket` from the same module takes a socket that has been accepted already, for example by `@fastify/websocket` or by a
-`WebSocketServer` of your own. For sockets that do not come from `ws`, there is `openSocketSession` in `@synclith/server`.
+`serveWebSocket` from the same module takes a socket that has been accepted already, for example by a `WebSocketServer` of
+your own. For sockets that do not come from `ws`, there is `openSocketSession` in `@synclith/server`.
 
 **Does the server have other WebSockets already?** Then use one of these two instead of `attachWebSocket`. Node.js asks every
 library about every connection, and many of them also answer for addresses that are not theirs. Two answers to the same connection

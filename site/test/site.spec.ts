@@ -159,36 +159,86 @@ test('the comparison shows what was measured', async ({ page, request }) => {
   expect((await request.get('/docs/benchmarks')).ok()).toBe(true);
 });
 
-test('the packages can be copied and lead to their registries', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/');
-  const packages = page.locator('.packages');
-  const links = packages.getByRole('link');
-  await expect(links).toHaveText([
-    /^\s*Browser \d+\.\d+\.\d+\s*$/,
-    /^\s*Vue \d+\.\d+\.\d+\s*$/,
-    /^\s*React \d+\.\d+\.\d+\s*$/,
-    /^\s*Node\.js \d+\.\d+\.\d+\s*$/,
-    /^\s*Python \d+\.\d+\.\d+\s*$/,
-  ]);
-  const addresses = await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')));
-  expect(addresses).toEqual([
-    'https://www.npmjs.com/package/synclith',
-    'https://www.npmjs.com/package/@synclith/vue',
-    'https://www.npmjs.com/package/@synclith/react',
-    'https://www.npmjs.com/package/@synclith/server',
-    'https://pypi.org/project/synclith/',
-  ]);
-  await page.setViewportSize({ width: 360, height: 800 });
-  for (const button of await packages.getByRole('button').all()) {
-    // Not cut off by the edge of its box, however long the command is.
-    await button.scrollIntoViewIfNeeded();
-    const [inner, outer] = [await button.boundingBox(), await packages.boundingBox()];
-    expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
-  }
-  await page.getByRole('button', { name: 'Copy “pip install synclith”' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toHaveCount(1);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('pip install synclith');
+test.describe('the packages', () => {
+  const PACKAGES = [
+    ['Vue', 'npm install synclith @synclith/vue', '/client#vue', 'npm', '@synclith/vue'],
+    ['React', 'npm install synclith @synclith/react', '/client#react', 'npm', '@synclith/react'],
+    ['TypeScript', 'npm install synclith', '/client', 'npm', 'synclith'],
+    ['Node.js', 'npm install @synclith/server', '/server-node', 'npm', '@synclith/server'],
+    ['Python', 'pip install synclith', '/server', 'PyPI', 'synclith'],
+  ] as const;
+  const REGISTRIES = {
+    npm: 'https://www.npmjs.com/package/',
+    PyPI: 'https://pypi.org/project/',
+  };
+  const packages = (page: Page) => page.locator('.packages');
+
+  test('say what to type, and lead to the guide and the registry', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    const tabs = packages(page).getByRole('tab');
+    await expect(tabs).toHaveText(PACKAGES.map(([name]) => name));
+    for (const [name, command, guide, registry, id] of PACKAGES) {
+      await tabs.filter({ hasText: name }).click();
+      // Exactly one, and it belongs to the tab.
+      const panel = packages(page).getByRole('tabpanel');
+      await expect(panel).toHaveAccessibleName(name);
+      await expect(panel.locator('code')).toHaveText(command);
+      const [read, download] = [panel.getByRole('link').first(), panel.getByRole('link').last()];
+      await expect(read).toHaveAttribute('href', `/docs${guide}`);
+      await expect(download).toHaveText(new RegExp(`^${registry} \\d+\\.\\d+\\.\\d+$`));
+      const address = `${REGISTRIES[registry]}${id}`;
+      expect((await download.getAttribute('href'))!.replace(/\/$/, '')).toBe(address);
+      await panel.getByRole('button', { name: `Copy “${command}”` }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toHaveCount(1);
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
+    }
+  });
+
+  test('lead to sections that exist, in every language', async ({ page }) => {
+    for (const prefix of ['/', '/ru/', '/kk/']) {
+      for (const [index, [, , guide]] of PACKAGES.entries()) {
+        await page.goto(prefix);
+        await packages(page).getByRole('tab').nth(index).click();
+        await packages(page).getByRole('tabpanel').getByRole('link').first().click();
+        await expect(page).toHaveURL(new RegExp(`${prefix}docs${guide}$`));
+        const [, section] = guide.split('#');
+        if (section) await expect(page.locator(`h2#${section}`)).toBeInViewport();
+        else await expect(heading(page)).toBeVisible();
+      }
+    }
+  });
+
+  test('can be chosen with the keyboard', async ({ page }) => {
+    await page.goto('/');
+    const selected = packages(page).getByRole('tab', { selected: true });
+    await selected.focus();
+    for (const [key, name] of [
+      ['ArrowRight', 'React'],
+      ['End', 'Python'],
+      ['ArrowRight', 'Vue'],
+      ['ArrowLeft', 'Python'],
+      ['Home', 'Vue'],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(selected).toHaveText(name);
+      await expect(selected).toBeFocused();
+    }
+    // The next stop is in the panel, and not another tab.
+    await page.keyboard.press('Tab');
+    await expect(packages(page).getByRole('button', { name: /^Copy/ })).toBeFocused();
+  });
+
+  test('fit on small screens', async ({ page }) => {
+    for (const path of ['/', '/ru/', '/kk/']) {
+      await page.goto(path);
+      for (const width of [320, 375, 768]) {
+        await page.setViewportSize({ width, height: 800 });
+        const excess = () => document.documentElement.scrollWidth - innerWidth;
+        expect(await page.evaluate(excess), `${path} at ${width}`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
 });
 
 test('every icon the pages refer to exists', async ({ page, request }) => {

@@ -4,6 +4,21 @@ All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 1.2.0 - 2026-12-24
+
+### Added
+
+- Node.js: **`@synclith/server/fastify`**, a plugin for Fastify 5 with all endpoints, including the one for WebSockets. It works
+  with hooks and decorators of the application, below any prefix, and leaves its content type parsers alone. Connecting
+  Fastify with `createProtocolHandler` still works.
+
+### Changed
+
+- All packages on npm are built and published by GitHub again, with a signed provenance. The three that were new in 1.1.0 did
+  not have one yet, and neither had `synclith` 1.1.0.
+
+The clients and the package for Python are the same as in 1.1.0.
+
 ## 1.1.0 - 2026-12-24
 
 Synclith becomes an ecosystem: any client works with any server. Three new packages on npm, one documented protocol, and a

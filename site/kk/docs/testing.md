@@ -8,8 +8,8 @@
 | Vue, `packages/vue/test`             | 12        | Composable функциялары, серверде рендерлеу, Pinia, Vuex                                            |
 | React, `packages/react/test`         | 14        | Хуктар, қатаң режим, гидратация, жасырылған мазмұн, Redux, Zustand                                 |
 | Python, `packages/server/tests`      | 232       | Протокол, транзакциялар, өзгерістерді қадағалау, хабарландырулар, HTTP, WebSocket, бірнеше процесс |
-| Node.js, `packages/server-node/test` | 248       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
-| Сәйкестік, `conformance/test`        | 212       | Әр сервер протоколға қарсы, әр клиент әр сервермен, ортақ дерекқор                                 |
+| Node.js, `packages/server-node/test` | 268       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
+| Сәйкестік, `conformance/test`        | 263       | Әр сервер протоколға қарсы, әр клиент әр сервермен, ортақ дерекқор                                 |
 | Браузер, `e2e`                       | 99        | Екі демо қолданба және барлық үйлесімдегі мысалдар, Chromium-да                                    |
 
 Оларды қалай іске қосу керектігі [CONTRIBUTING.md](../CONTRIBUTING.md#running-things) файлында сипатталған.
@@ -66,9 +66,9 @@
 | Жиынтық                                                                    | Нәтиже                            |
 | -------------------------------------------------------------------------- | --------------------------------- |
 | Клиент, Vue және React, Node.js 24.21                                      | 196, 12, 14 өтті                  |
-| Node.js сервері, SQLite және PostgreSQL 17                                 | 248 өтті                          |
+| Node.js сервері, SQLite және PostgreSQL 17                                 | 268 өтті                          |
 | Python сервері, Python 3.13, SQLite және PostgreSQL 17                     | 230 өтті, 2 өткізіп жіберілді¹    |
-| Сәйкестік, SQLite және PostgreSQL 17                                       | 212 өтті                          |
+| Сәйкестік, SQLite және PostgreSQL 17                                       | 263 өтті                          |
 | Браузер, Chromium 161                                                      | 99 өтті                           |
 | Арнайы мүмкіндіктер (accessibility, axe), екі демо қолданбаның барлық беті | бұзушылық жоқ                     |
 | TLS және HTTP/2 қолданатын Traefik артындағы Docker образдары              | 2026-12-23 күні қолмен тексерілді |

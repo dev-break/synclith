@@ -1,6 +1,6 @@
 {
   "name": "synclith",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Reference data, always in sync. Persistent caching, versioned revalidation and push updates for reference data in web applications, with any framework or none.",
   "keywords": [
     "reference-data",

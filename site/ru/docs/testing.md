@@ -8,8 +8,8 @@
 | Vue, `packages/vue/test`             | 12    | Composables, рендеринг на сервере, Pinia, Vuex                                                  |
 | React, `packages/react/test`         | 14    | Хуки, строгий режим, гидратация, скрытое содержимое, Redux, Zustand                             |
 | Python, `packages/server/tests`      | 232   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
-| Node.js, `packages/server-node/test` | 248   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
-| Соответствие, `conformance/test`     | 212   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
+| Node.js, `packages/server-node/test` | 268   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
+| Соответствие, `conformance/test`     | 263   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
 | Браузер, `e2e`                       | 99    | Оба демо-приложения и примеры во всех сочетаниях, в Chromium                                    |
 
 Как их запускать, описано в [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
@@ -66,9 +66,9 @@
 | Набор                                                 | Результат                    |
 | ----------------------------------------------------- | ---------------------------- |
 | Клиент, Vue и React, Node.js 24.21                    | 196, 12, 14 пройдено         |
-| Сервер на Node.js, SQLite и PostgreSQL 17             | 248 пройдено                 |
+| Сервер на Node.js, SQLite и PostgreSQL 17             | 268 пройдено                 |
 | Сервер на Python 3.13, SQLite и PostgreSQL 17         | 230 пройдено, 2 пропущено¹   |
-| Соответствие, SQLite и PostgreSQL 17                  | 212 пройдено                 |
+| Соответствие, SQLite и PostgreSQL 17                  | 263 пройдено                 |
 | Браузер, Chromium 161                                 | 99 пройдено                  |
 | Доступность (axe), все страницы обоих демо-приложений | нарушений нет                |
 | Docker-образы за Traefik с TLS и HTTP/2               | проверено вручную 2026-12-23 |

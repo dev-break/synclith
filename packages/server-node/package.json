@@ -1,6 +1,6 @@
 {
   "name": "@synclith/server",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Reference data, always in sync. Versioning, freshness checks and push notifications for reference data in Node.js web applications.",
   "keywords": [
     "synclith",
@@ -45,6 +45,10 @@
       "types": "./dist/fetch.d.ts",
       "default": "./dist/fetch.js"
     },
+    "./fastify": {
+      "types": "./dist/fastify.d.ts",
+      "default": "./dist/fastify.js"
+    },
     "./ws": {
       "types": "./dist/ws.d.ts",
       "default": "./dist/ws.js"
@@ -67,10 +71,14 @@
   },
   "peerDependencies": {
     "@types/node": "*",
+    "fastify": "^5.0.0",
     "ws": "^8.0.0"
   },
   "peerDependenciesMeta": {
     "@types/node": {
+      "optional": true
+    },
+    "fastify": {
       "optional": true
     },
     "ws": {

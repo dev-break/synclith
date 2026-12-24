@@ -1,37 +1,65 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
-import type { HomeTexts } from './texts.js';
-import { fill } from './texts.js';
+import { onBeforeUnmount, ref, useId } from 'vue';
+import { LOGOS } from './logos.js';
 import { data } from './packages.data.js';
+import type { HomeTexts, PackageKey } from './texts.js';
+import { fill } from './texts.js';
 
-/** What to type, and where the packages come from. */
-defineProps<{ texts: HomeTexts['packages'] }>();
+/** What to type for each technology, and where to read on. */
+defineProps<{ texts: HomeTexts['packages']; docs: (page: string) => string }>();
 
-// Both icons are from Simple Icons, CC0.
-const ICONS = {
-  npm: 'M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019l-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z',
-  PyPI: 'M23.922 13.58v3.912L20.55 18.72l-.078.055l.052.037l3.45-1.256l.026-.036v-3.997l-.053-.036l-.025.092zm-.301-7.962l-3.04 1.107v3.912l3.339-1.215V5.509zm.299 7.839V9.544l-3.336 1.215v3.913zm-3.45 1.253V10.8l-3.3 1.2v3.913zm-3.436 5.286v-3.912l-3.313 1.206v3.912zm.136-3.939v3.868l3.314-1.206V14.85zm2.093 1.882c-.367.134-.663-.074-.663-.463s.296-.814.663-.947c.365-.133.662.075.662.464s-.297.814-.662.946m-6.038-8.624l.365-.132l-3.285-1.197l-3.323 1.21l.102.037l3.184 1.16zm7.282 1.349V6.751L17.17 7.965v3.913zm-3.449 1.254V8.005l-3.302 1.202v3.912zm-3.415-2.672l-3.336 1.215v3.913l3.336-1.215zm-6.736 3.919l3.322 1.209v-3.913L6.907 9.252zm3.433-5.292l3.281 1.193V5.198l-3.28-1.193zm10.167-5.158L17.19 3.922v3.913l3.317-1.207zM16.95 3.903L13.724 2.73l-3.269 1.19l3.225 1.174zm-1.585.703l-1.624.592v3.868l3.317-1.207V3.991zm-.391 2.778c-.367.134-.662-.074-.662-.464s.295-.813.662-.946c.366-.133.663.074.663.464s-.297.813-.663.946M10.229 18.41v-3.914l-3.322-1.209V17.2zm3.449-1.228v-3.913l-3.371 1.227v3.913zm.078-.028l3.3-1.2V12.04l-3.3 1.2zm-.078 4.063l-3.371 1.227v-3.912h-.078v3.912l-3.322-1.209v-3.913l-.053-.058l-.025-.06l-3.336-1.21v-3.948l.034.013l3.287 1.196l.015-.078l-3.261-1.187l3.26-1.187v-.109L3.876 9.62l-.307-.112l3.26-1.188v.877l.079-.055V6.769l3.257 1.185l.058-.061L7.084 6.75l-.102-.037l3.24-1.179v-.083L6.854 6.677v.018l-.025.018v1.523L3.44 9.47v.02l-.025.017v4.007l-3.39 1.233v.019L0 14.784v3.995l.025.037l3.4 1.237l.008-.006l.007.01l3.4 1.238l.008-.006l.006.01l3.4 1.237l.014-.009l.012.01l3.45-1.256l.026-.037zM3.493 9.563l3.257 1.185l-3.257 1.187V9.562zM3.4 19.96L.078 18.752v-3.913l2.361.86l.96.349zm.015-3.99l-3.08-1.12l-.182-.066l3.262-1.187zm3.399 5.231l-3.321-1.209V16.08l3.321 1.209zM23.791 5.434l-3.21-1.17v2.338zm-3.404-2.791l-3.24-1.18l-3.27 1.19l3.247 1.182z',
-};
-const npm = (name: string) => ({
-  registry: 'npm' as const,
+interface Package {
+  key: PackageKey;
+  /** The technology, which is written the same in all languages. */
+  name: string;
+  command: string;
+  registry: 'npm' | 'PyPI';
+  page: string;
+  guide: string;
+}
+const npm = (key: PackageKey, name: string, id: string, guide: string): Package => ({
+  key,
   name,
-  command: `npm install ${name}`,
-  page: `https://www.npmjs.com/package/${name}`,
+  // The integrations need the core next to them.
+  command: `npm install ${key === 'vue' || key === 'react' ? `synclith ${id}` : id}`,
+  registry: 'npm',
+  page: `https://www.npmjs.com/package/${id}`,
+  guide,
 });
-
-/** In the order of `texts.uses`. */
-const PACKAGES = [
-  npm('synclith'),
-  npm('@synclith/vue'),
-  npm('@synclith/react'),
-  npm('@synclith/server'),
+const PACKAGES: readonly Package[] = [
+  npm('vue', 'Vue', '@synclith/vue', 'client#vue'),
+  npm('react', 'React', '@synclith/react', 'client#react'),
+  npm('typescript', 'TypeScript', 'synclith', 'client'),
+  npm('node', 'Node.js', '@synclith/server', 'server-node'),
   {
-    registry: 'PyPI' as const,
-    name: 'synclith',
+    key: 'python',
+    name: 'Python',
     command: 'pip install synclith',
+    registry: 'PyPI',
     page: 'https://pypi.org/project/synclith/',
+    guide: 'server',
   },
 ];
+
+const id = useId();
+const selected = ref(0);
+const tabs = ref<HTMLButtonElement[]>([]);
+
+/** As the ARIA Authoring Practices describe it: arrows go around, and select at once. */
+function onKeydown(event: KeyboardEvent): void {
+  const last = PACKAGES.length - 1;
+  const next = {
+    ArrowRight: selected.value === last ? 0 : selected.value + 1,
+    ArrowLeft: selected.value === 0 ? last : selected.value - 1,
+    Home: 0,
+    End: last,
+  }[event.key];
+  // With a modifier, these keys belong to the browser.
+  if (next === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  selected.value = next;
+  tabs.value[next]?.focus();
+}
 
 const copied = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,96 +75,176 @@ onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-  <ul class="packages">
-    <li v-for="({ registry, command, page }, index) in PACKAGES" :key="command">
-      <a :href="page">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[registry]" /></svg>
-        {{ texts.uses[index] }} <span class="version">{{ data.version }}</span>
-      </a>
-      <code>{{ command }}</code>
+  <div class="packages">
+    <div class="tabs" role="tablist" :aria-label="texts.label" @keydown="onKeydown">
       <button
+        v-for="({ key, name }, index) in PACKAGES"
+        :id="`${id}-tab-${key}`"
+        :key="key"
+        ref="tabs"
         type="button"
-        :aria-label="fill(texts.copy, { command })"
-        :title="fill(texts.copy, { command })"
-        @click="copy(command)"
+        role="tab"
+        :aria-selected="index === selected"
+        :aria-controls="`${id}-panel-${key}`"
+        :tabindex="index === selected ? 0 : -1"
+        @click="selected = index"
       >
-        <svg v-if="copied === command" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="m4 10.5 4 4 8-9" />
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path v-for="shape in LOGOS[key]" :key="shape.fill" :fill="shape.fill" :d="shape.d" />
         </svg>
-        <svg v-else viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M7.5 7.5h9v9h-9zM12.5 7.5v-4h-9v9h4" />
-        </svg>
+        {{ name }}
       </button>
-    </li>
-  </ul>
-  <p class="visually-hidden" role="status">{{ copied ? texts.copied : '' }}</p>
+    </div>
+    <div class="panels">
+      <div
+        v-for="({ key, command, registry, page, guide }, index) in PACKAGES"
+        :id="`${id}-panel-${key}`"
+        :key="key"
+        role="tabpanel"
+        :aria-labelledby="`${id}-tab-${key}`"
+        :class="{ hidden: index !== selected }"
+      >
+        <p>{{ texts.about[key] }}</p>
+        <div class="command">
+          <code>{{ command }}</code>
+          <button
+            type="button"
+            :aria-label="fill(texts.copy, { command })"
+            :title="fill(texts.copy, { command })"
+            @click="copy(command)"
+          >
+            <svg v-if="copied === command" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m4 10.5 4 4 8-9" />
+            </svg>
+            <svg v-else viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M7.5 7.5h9v9h-9zM12.5 7.5v-4h-9v9h4" />
+            </svg>
+          </button>
+        </div>
+        <p class="links">
+          <a :href="docs(guide)">{{ texts.guide }}</a>
+          <a :href="page">{{ registry }} {{ data.version }}</a>
+        </p>
+      </div>
+    </div>
+    <p class="visually-hidden" role="status">{{ copied ? texts.copied : '' }}</p>
+  </div>
 </template>
 
 <style scoped>
 .packages {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
-  gap: 12px;
-  max-width: 960px;
-  margin: 24px 0 0;
-  padding: 0;
-  list-style: none;
+  --logo-react: #087ea4;
+  --logo-python: #3776ab;
+
+  max-width: 720px;
+  margin: 32px 0 0;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 14px;
 }
 
-li {
+.dark .packages {
+  --logo-react: #58c4dc;
+  --logo-python: #4b8bbe;
+}
+
+p {
+  margin: 0;
+}
+
+.tabs {
+  display: flex;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.tabs button {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--vp-c-text-2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabs button:hover,
+.tabs button[aria-selected='true'] {
+  color: var(--vp-c-text-1);
+}
+
+.tabs button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px -1px;
+  height: 2px;
+  background: var(--vp-c-brand-1);
+}
+
+.tabs svg {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+/* All in one place, so that the page does not jump when another one is shown. */
+.panels,
+.panels > div {
+  display: grid;
+  /* Long commands scroll. Without this, they would make the page wider than a phone. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.panels > div {
+  grid-area: 1 / 1;
+  align-content: start;
+  gap: 14px;
+  padding: 20px;
+}
+
+.panels > .hidden {
+  visibility: hidden;
+}
+
+.panels p {
+  color: var(--vp-c-text-2);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.command {
   display: flex;
   align-items: center;
   height: 44px;
-  border: 1px solid var(--vp-c-border);
   border-radius: 10px;
-  overflow: hidden;
-}
-
-a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 100%;
-  padding: 0 14px;
   background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-a:hover {
-  color: var(--vp-c-brand-1);
-}
-
-a svg {
-  width: 18px;
-  height: 18px;
-  fill: currentcolor;
-}
-
-.version {
-  color: var(--vp-c-text-2);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 
 code {
   flex: 1;
   min-width: 0;
   padding: 0 4px 0 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: auto;
   font-family: var(--vp-font-family-mono);
   font-size: 14px;
   white-space: nowrap;
+  scrollbar-width: none;
 }
 
-button {
+.command button {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 40px;
+  width: 44px;
   height: 100%;
   padding: 0;
   border: 0;
@@ -145,18 +253,11 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+.command button:hover {
   color: var(--vp-c-text-1);
 }
 
-a:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: -3px;
-  border-radius: 10px;
-}
-
-button svg {
+.command svg {
   width: 18px;
   height: 18px;
   fill: none;
@@ -166,33 +267,59 @@ button svg {
   stroke-linejoin: round;
 }
 
+.panels .links {
+  display: flex;
+  gap: 20px;
+  font-size: 15px;
+}
+
+.links a {
+  color: var(--vp-c-brand-1);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: -3px;
+  border-radius: 10px;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin: 0;
   overflow: hidden;
   clip-path: inset(50%);
 }
 
-@media (max-width: 480px) {
-  .version {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-}
-
-@media (max-width: 400px) {
-  a {
-    padding: 0 10px;
+@media (max-width: 640px) {
+  .tabs {
+    padding: 0 4px;
   }
 
-  a svg {
-    display: none;
+  .tabs button {
+    flex-direction: column;
+    gap: 4px;
+    height: 64px;
+    padding: 0 2px;
+    font-size: 12px;
+  }
+
+  .tabs svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .panels > div {
+    padding: 16px;
   }
 
   code {
-    padding-left: 10px;
+    padding-left: 12px;
     font-size: 13px;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@synclith/vue",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Vue 3 composables for Synclith: reference data that is cached in the browser and always in sync with the server.",
   "keywords": [
     "synclith",
@@ -41,7 +41,7 @@
     "check:package": "publint --strict && attw --pack . --profile esm-only"
   },
   "peerDependencies": {
-    "synclith": "^1.1.0",
+    "synclith": "^1.2.0",
     "vue": "^3.3.0"
   },
   "publishConfig": {

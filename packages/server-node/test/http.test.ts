@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SynclithServer } from '../src/core.js';
 import { StaleReferenceError } from '../src/errors.js';
+import { createFastifyPlugin } from '../src/fastify.js';
 import { createFetchHandler } from '../src/fetch.js';
 import { createProtocolHandler } from '../src/http.js';
 import { createNodeHandler } from '../src/node.js';
@@ -85,6 +86,16 @@ const FRAMEWORKS: Record<string, Start> = {
   },
   Fastify: async (sync) => {
     const app = fastify();
+    const plugin = createFastifyPlugin(sync, {
+      authenticate: (request) => userOf(request.headers.cookie),
+      webSocket: false,
+    });
+    await app.register(plugin, { prefix: BASE });
+    open.push(() => app.close());
+    return app.listen({ port: 0, host: '127.0.0.1' });
+  },
+  'Fastify without the plugin': async (sync) => {
+    const app = fastify();
     const answer = createProtocolHandler(sync, {
       basePath: BASE,
       authenticate: (request: { headers: { cookie?: string | undefined } }) =>
@@ -144,7 +155,7 @@ const codeOf = async (response: Response) =>
   ((await response.json()) as { error: { code: string } }).error.code;
 
 describe.each(Object.entries(FRAMEWORKS))('endpoints in %s', (framework, start) => {
-  const hasOwnParser = framework.includes('NestJS') || framework === 'Fastify';
+  const hasOwnParser = framework.includes('NestJS') || framework === 'Fastify without the plugin';
 
   it('compare and deliver', async () => {
     const sync = setup();

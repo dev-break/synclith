@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SynclithServer } from './core.js';
 import { ProtocolError } from './errors.js';
 import type { ProtocolHandlerOptions } from './http.js';
-import { Body, createProtocolHandler, parseJson, pathBelow } from './http.js';
+import { createProtocolHandler, headerOf, parseJson, pathBelow, readJson } from './http.js';
 
 export type NodeHandlerOptions<
   P,
@@ -16,7 +16,7 @@ export type NodeHandler<R extends IncomingMessage = IncomingMessage> = (
 ) => void;
 
 /**
- * Endpoints for `node:http` and everything built on it: Express, NestJS, Connect, Fastify.
+ * Endpoints for `node:http` and everything built on it: Express, NestJS, Connect.
  *
  * ```ts
  * app.use('/api/synclith', createNodeHandler(sync, { authenticate }));
@@ -33,10 +33,7 @@ export function createNodeHandler<P, R extends IncomingMessage = IncomingMessage
       {
         method: request.method ?? 'GET',
         path,
-        header: (name) => {
-          const value = request.headers[name];
-          return Array.isArray(value) ? value.join(', ') : value;
-        },
+        header: (name) => headerOf(request.headers, name),
         json: () => bodyOf(request),
       },
       request,
@@ -66,41 +63,12 @@ export function createNodeHandler<P, R extends IncomingMessage = IncomingMessage
 /** Reads the body, unless a middleware such as `express.json()` was faster. */
 function bodyOf(request: IncomingMessage & { body?: unknown }): unknown {
   // A body without content counts as unread, although its end has come and gone.
-  if (!request.readableDidRead && !request.readableEnded) return readJson(request);
+  if (!request.readableDidRead && !request.readableEnded) {
+    return readJson(request, request.headers['content-length']);
+  }
   const { body } = request;
   if (body === undefined) {
     throw new ProtocolError('bad_request', 'The body has been read by somebody else.');
   }
   return typeof body === 'string' || body instanceof Uint8Array ? parseJson(body) : body;
-}
-
-/**
- * Not with `for await`: leaving the loop early would destroy the connection, and the client would
- * never learn what was wrong.
- */
-function readJson(request: IncomingMessage): Promise<unknown> {
-  const body = new Body(request.headers['content-length']);
-  return new Promise((resolve, reject) => {
-    const add = (chunk: Buffer) => {
-      try {
-        body.add(chunk);
-      } catch (error) {
-        // What still arrives is thrown away.
-        request.off('data', add).resume();
-        reject(error);
-      }
-    };
-    request.on('data', add);
-    request.once('end', () => {
-      try {
-        resolve(body.parse());
-      } catch (error) {
-        reject(error);
-      }
-    });
-    // The answer to this is never sent, because there is nobody left to send it to.
-    const gone = () => reject(new ProtocolError('bad_request', 'The client has gone away.'));
-    request.once('error', gone);
-    request.once('close', gone);
-  });
 }

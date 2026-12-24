@@ -1,3 +1,5 @@
+import type { IncomingHttpHeaders } from 'node:http';
+import type { Readable } from 'node:stream';
 import type { SynclithServer } from './core.js';
 import { PROTOCOL_VERSION } from './core.js';
 import { ProtocolError } from './errors.js';
@@ -41,27 +43,23 @@ export interface ProtocolHandlerOptions<P, R> {
  * The HTTP part of the protocol, independent of any framework. `R` is the framework's own
  * request, which is passed on to `authenticate`.
  *
- * `createNodeHandler` and `createFetchHandler` are built on it. Use it directly to connect a
- * framework that neither of them fits:
+ * `createNodeHandler`, `createFetchHandler` and `createFastifyPlugin` are built on it. Use it
+ * directly to connect a framework that none of them fits:
  *
  * ```ts
  * const answer = createProtocolHandler(sync, {
  *   basePath: '/api/synclith',
- *   authenticate: (request) => request.user,
+ *   authenticate: (request) => userFromCookie(request.headers.cookie),
  * });
- *
- * fastify.all('/api/synclith/*', async (request, reply) => {
- *   const { status, headers, body } = await answer(
- *     {
- *       method: request.method,
- *       path: request.url,
- *       header: (name) => request.headers[name],
- *       json: () => request.body,
- *     },
- *     request,
- *   );
- *   return reply.code(status).headers(headers).send(body);
- * });
+ * const { status, headers, body } = await answer(
+ *   {
+ *     method: request.method,
+ *     path: request.url,
+ *     header: (name) => request.headers[name],
+ *     json: () => request.body,
+ *   },
+ *   request,
+ * );
  * ```
  *
  * It always answers. Unexpected errors are reported to `onError`, and the client learns nothing
@@ -191,6 +189,12 @@ export async function identified<P>(
   }
 }
 
+/** A header as `node:http` has it, which may have arrived several times. */
+export function headerOf(headers: IncomingHttpHeaders, name: string): string | undefined {
+  const value = headers[name];
+  return Array.isArray(value) ? value.join(', ') : value;
+}
+
 /** Collects a body, up to the limit of the protocol. */
 export class Body {
   readonly #chunks: Uint8Array[] = [];
@@ -214,6 +218,39 @@ export class Body {
     if (size <= MAX_BODY_BYTES) return;
     throw new ProtocolError('payload_too_large', 'Request body is too large.', 413);
   }
+}
+
+/**
+ * Reads a body from a stream. Not with `for await`: leaving the loop early would destroy the
+ * connection, and the client would never learn what was wrong.
+ */
+export function readJson(stream: Readable, contentLength: string | undefined): Promise<unknown> {
+  const body = new Body(contentLength);
+  return new Promise((resolve, reject) => {
+    // The answer to this is never sent, because there is nobody left to send it to.
+    const gone = () => reject(new ProtocolError('bad_request', 'The client has gone away.'));
+    // It has said so already, and will not repeat it.
+    if (stream.destroyed) return gone();
+    const add = (chunk: Buffer) => {
+      try {
+        body.add(chunk);
+      } catch (error) {
+        // What still arrives is thrown away.
+        stream.off('data', add).resume();
+        reject(error);
+      }
+    };
+    stream.on('data', add);
+    stream.once('end', () => {
+      try {
+        resolve(body.parse());
+      } catch (error) {
+        reject(error);
+      }
+    });
+    stream.once('error', gone);
+    stream.once('close', gone);
+  });
 }
 
 export function parseJson(body: Uint8Array | string): unknown {

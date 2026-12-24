@@ -12,15 +12,18 @@ const root = resolve(import.meta.dirname, '..');
 const project = mkdtempSync(join(tmpdir(), 'synclith-install-'));
 
 const EXAMPLE = `
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { createHooks } from '@synclith/react';
 import { createSynclithServer } from '@synclith/server';
+import { createFastifyPlugin } from '@synclith/server/fastify';
 import { createFetchHandler } from '@synclith/server/fetch';
 import { createNodeHandler } from '@synclith/server/node';
 import { PostgresVersionStore } from '@synclith/server/postgres';
 import { SqliteVersionStore } from '@synclith/server/sqlite';
 import { attachWebSocket } from '@synclith/server/ws';
 import { createComposables } from '@synclith/vue';
+import fastify from 'fastify';
 import pg from 'pg';
 import { createSynclith } from 'synclith';
 import { createComposables as createComposablesAsBefore } from 'synclith/vue';
@@ -38,10 +41,9 @@ export const useCountries = (): string[] => useDataset('countries', []).data;
 client.destroy();
 
 const identify = (user: { id: number }) => user.id;
-const sync = createSynclithServer({
-  store: new SqliteVersionStore(new DatabaseSync(':memory:')),
-  identify,
-}).dataset('countries', { access: (user) => user.id > 0, load: () => ['KZ'] });
+const store = new SqliteVersionStore(new DatabaseSync(':memory:'));
+store.createTables();
+const sync = createSynclithServer({ store, identify }).dataset('countries', { access: (user) => user.id > 0, load: () => ['KZ'] });
 void sync.transaction((tx) => tx.exec('SELECT 1'));
 
 const pool = new pg.Pool();
@@ -57,6 +59,12 @@ const authenticate = () => ({ id: 1 });
 createNodeHandler(sync, { authenticate });
 createFetchHandler(sync, { basePath: '/api/synclith', authenticate });
 export const attach = attachWebSocket;
+const app = fastify();
+// Its types need "@types/ws". Ours must not, so that is not installed.
+await app.register(createRequire(import.meta.url)('@fastify/websocket'));
+await app.register(createFastifyPlugin(sync, { authenticate }), { prefix: '/api/synclith' });
+const { statusCode } = await app.inject('/api/synclith/manifest');
+if (statusCode !== 200) throw new Error('The plugin for Fastify does not answer');
 if (sync.datasets.length !== 1) throw new Error('The dataset is missing');
 `;
 
@@ -87,6 +95,7 @@ try {
   run('npm', [
     ...['install', '--no-audit', '--no-fund', '--ignore-scripts', '--prefer-offline'],
     ...[...tarballs, ...tools, 'vue', 'react', '@types/react', 'ws', 'pg', '@types/pg'],
+    ...['fastify', '@fastify/websocket'],
   ]);
   for (const [module, resolution] of [
     ['nodenext', 'nodenext'],

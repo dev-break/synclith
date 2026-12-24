@@ -25,12 +25,10 @@ No tokens have to be stored.
 
 ### New packages on npm
 
-`@synclith/vue`, `@synclith/react` and `@synclith/server` have to be published by hand once:
+The workflow can only publish a package that exists and trusts it. This is how a new one gets there:
 
-1. Create the organization `synclith` on npm. The free plan is enough for public packages.
-2. Replace "Unreleased" in `CHANGELOG.md` with the date, run `node scripts/versions.mjs 1.1.0` to copy it into the packages,
-   and merge that.
-3. Check out the merged commit, and sign in with `npm login`. Look at what is going to happen, then do it:
+1. Publish it by hand once. Replace "Unreleased" in `CHANGELOG.md` with the date, run `node scripts/versions.mjs <version>`, merge
+   that, check out the merged commit, and sign in with `npm login`. Look at what is going to happen, then do it:
 
    ```bash
    npm ci --ignore-scripts && npm run build:packages && npm run check:packages && npm run check:install
@@ -44,13 +42,19 @@ No tokens have to be stored.
    node scripts/publish.mjs --provenance=false
    ```
 
-4. Start the workflow with the registry `pypi`. It publishes the package for Python, tags the commit and creates the release.
-5. Right before the **next** release, add this repository, `release.yml` and the environment `npm` as a trusted publisher in the
-   settings of each new package, and allow `npm publish`. Not earlier: the entry expires unless something is published through
-   it within two days.
+   It publishes every package whose version is missing. These have no signed provenance, which only the workflow can give them.
 
-The script skips versions that exist, so it can be repeated. It also publishes `synclith` if that version is missing. It refuses to
-start if a package has not been built or the changelog has no date.
+2. Start the workflow with the registry `pypi`. It publishes the package for Python, tags the commit and creates the release.
+3. Right before the **next** release, let the package trust the workflow. Not earlier: npm forgets an entry unless something is
+   published through it within two days. This asks for the second factor, and needs npm 11.15 or later:
+
+   ```bash
+   npm trust github @synclith/<name> --file release.yml --repo dev-break/synclith --env npm --allow-publish
+   ```
+
+   `npm trust list @synclith/<name>` shows the result.
+
+`@synclith/vue`, `@synclith/react` and `@synclith/server` have been published by hand as 1.1.0. Their third step belongs to 1.2.0.
 
 ## Every time
 
@@ -64,6 +68,10 @@ start if a package has not been built or the changelog has no date.
    everything fits together. CI checks it as well.
 3. Merge, and wait for CI.
 4. Start the workflow _Release_, type the version, and choose the registries.
+
+npm examines new versions before it hands them out, which can take several minutes. The workflow waits until every package can be
+downloaded, and makes sure that those it has published have a signed provenance. It proves which commit and which workflow a package
+comes from. Users can check it with `npm audit signatures`.
 
 When the packages are out, the workflow tags the commit `v<version>` and creates a GitHub release with the text from
 `CHANGELOG.md`. If anything fails, start the workflow again with the same choice: it continues with what is missing.
