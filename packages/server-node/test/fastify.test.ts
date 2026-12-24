@@ -400,7 +400,8 @@ describe('the plugin for Fastify', () => {
     await client.next('ready');
     await app.close();
     await client.closed;
-    expect(sync.connections).toHaveLength(0);
+    // The server may learn a moment later than the client that both have said goodbye.
+    await vi.waitFor(() => expect(sync.connections).toHaveLength(0));
   });
 
   it('does not wait long for clients that have lost their network', async () => {
