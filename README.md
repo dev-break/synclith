@@ -19,7 +19,7 @@
   <a href="https://www.npmjs.com/package/@synclith/vue"><img src="https://img.shields.io/npm/v/%40synclith%2Fvue?logo=npm&label=vue&color=1b4be6" alt="@synclith/vue on npm" /></a>
   <a href="https://www.npmjs.com/package/@synclith/react"><img src="https://img.shields.io/npm/v/%40synclith%2Freact?logo=npm&label=react&color=1b4be6" alt="@synclith/react on npm" /></a>
   <a href="https://www.npmjs.com/package/@synclith/server"><img src="https://img.shields.io/npm/v/%40synclith%2Fserver?logo=npm&label=server&color=1b4be6" alt="@synclith/server on npm" /></a>
-  <a href="https://pypi.org/project/synclith/"><img src="https://img.shields.io/pypi/v/synclith?logo=pypi&logoColor=white&label=PyPI&color=1b4be6" alt="synclith on PyPI" /></a>
+  <a href="https://pypi.org/project/synclith/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fsynclith%2Fjson&query=%24.info.version&prefix=v&logo=pypi&logoColor=white&label=PyPI&color=1b4be6" alt="synclith on PyPI" /></a>
 </p>
 
 **Synclith is an open-source library that caches reference data in the browser and keeps it in sync with the server.**
