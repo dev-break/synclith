@@ -17,6 +17,12 @@ All packages share this file and their version number. The format follows
 - All packages on npm are built and published by GitHub again, with a signed provenance. The three that were new in 1.1.0 did
   not have one yet, and neither had `synclith` 1.1.0.
 
+### Fixed
+
+- Node.js: a request body that arrives in thousands of tiny pieces no longer takes a hundred times its size in memory. Somebody
+  who had signed in could exhaust the memory of the server that way
+- Node.js: a `Vary` header set before, for example by a middleware for CORS, is kept
+
 The clients and the package for Python are the same as in 1.1.0.
 
 ## 1.1.0 - 2026-12-24

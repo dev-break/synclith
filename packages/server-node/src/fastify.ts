@@ -1,9 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import type { Readable } from 'node:stream';
+import { AsyncResource } from 'node:async_hooks';
 import type { WebSocketLike, WebSocketOptions } from './accepted.js';
-import { serveWebSocket } from './accepted.js';
+import { serveWebSocket, terminateSoon } from './accepted.js';
 import type { SynclithServer } from './core.js';
-import { createProtocolHandler, headerOf, readJson } from './http.js';
+import { createProtocolHandler, headerOf, keepVary, readJson } from './http.js';
 import type { Awaitable } from './store.js';
 
 export interface FastifyPluginOptions<P> extends Omit<WebSocketOptions<P>, 'authenticate'> {
@@ -32,7 +32,8 @@ export interface FastifyPluginOptions<P> extends Omit<WebSocketOptions<P>, 'auth
  * All endpoints as a plugin for Fastify. The prefix says where they are.
  *
  * ```ts
- * await app.register(websocket); // from @fastify/websocket
+ * // From @fastify/websocket, which accepts messages of 100 MB if nobody tells it otherwise.
+ * await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
  * await app.register(createFastifyPlugin(sync, { authenticate }), { prefix: '/api/synclith' });
  * ```
  */
@@ -46,30 +47,46 @@ export function createFastifyPlugin<P>(
   });
 
   return async (app) => {
-    // Fastify would read bodies before anybody has signed in, and refuse them in its own words.
-    // Other routes keep their parsers.
+    // The parsers of the application may have other limits, and would refuse a body in their own
+    // words. They stay as they are for all other routes.
+    const refused = new WeakMap<FastifyRequest, unknown>();
     app.removeAllContentTypeParsers();
-    app.addContentTypeParser('*', (_request, payload, done) => {
-      // It may fail while nobody is reading yet, which would end the process.
-      payload.on('error', () => undefined);
-      done(null, payload);
+    app.addContentTypeParser('*', (request, payload, done) => {
+      readJson(payload, request.headers['content-length']).then(
+        (body) => done(null, body),
+        (error: unknown) => {
+          // Whoever is not signed in learns that first.
+          refused.set(request, error);
+          done(null, undefined);
+        },
+      );
     });
 
-    // The prefix may have parameters, so it is not what the path begins with.
-    const depth = app.prefix.split('/').filter(Boolean).length;
+    // The prefix may have parameters, so it is not what the path begins with. Empty segments
+    // mean nothing, because the router may have been told to ignore them.
+    const segmentsOf = (path: string) => path.split('/').filter(Boolean);
+    const depth = segmentsOf(app.prefix).length;
     const handle = async (request: FastifyRequest, reply: FastifyReply) => {
       const [full] = request.url.split('?') as [string];
-      const below = full.split('/').slice(depth + 1);
       const { status, headers, body } = await answer(
         {
           method: request.method,
-          path: `/${below.join('/')}`,
+          path: `/${segmentsOf(full).slice(depth).join('/')}`,
           header: (name) => headerOf(request.headers, name),
-          json: () => bodyOf(request),
+          json: () => {
+            if (refused.has(request)) throw refused.get(request);
+            return request.body;
+          },
         },
         request,
       );
-      return reply.code(status).headers(headers).send(body);
+      return (
+        reply
+          .code(status)
+          .headers(keepVary(headers, reply.getHeader('Vary')))
+          // Fastify would write `null` as JSON.
+          .send(body ?? undefined)
+      );
     };
     app.all('/*', handle);
 
@@ -80,20 +97,26 @@ export function createFastifyPlugin<P>(
           'To do without WebSockets, pass "webSocket: false".',
       );
     }
-    const accept = (socket: WebSocketLike, request: FastifyRequest) =>
+    const sockets = new Set<WebSocketLike>();
+    const accept = (socket: WebSocketLike, request: FastifyRequest) => {
+      sockets.add(socket);
+      socket.on('close', () => sockets.delete(socket));
       serveWebSocket(sync, socket, request.raw, {
         ...socketOptions,
-        authenticate: (_request, token) => authenticate(request, token),
+        // In the context of the request, for hooks that keep something in an AsyncLocalStorage.
+        authenticate: AsyncResource.bind((_request: unknown, token: string | undefined) =>
+          authenticate(request, token),
+        ),
       });
+    };
     // For everything but WebSockets, there is nothing at this address. `wsHandler` is declared by
     // `@fastify/websocket`, which not everybody has.
     const route = { method: 'GET', url: '/events', handler: handle, wsHandler: accept };
     app.route(route);
+    // `@fastify/websocket` says goodbye, but waits half a minute for an answer.
+    app.addHook('preClose', (done) => {
+      terminateSoon(sockets);
+      done();
+    });
   };
-}
-
-function bodyOf(request: FastifyRequest): unknown {
-  // Nothing was sent, so no parser was asked.
-  const stream = (request.body ?? request.raw) as Readable;
-  return readJson(stream, request.headers['content-length']);
 }

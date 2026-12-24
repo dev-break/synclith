@@ -7,6 +7,7 @@ import { isNobody } from './hub.js';
 import type { Awaitable } from './store.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
+const MAX_CHUNKS = 256;
 
 /** What the endpoints need from a request, whatever framework it comes from. */
 export interface ProtocolRequest {
@@ -197,7 +198,7 @@ export function headerOf(headers: IncomingHttpHeaders, name: string): string | u
 
 /** Collects a body, up to the limit of the protocol. */
 export class Body {
-  readonly #chunks: Uint8Array[] = [];
+  #chunks: Uint8Array[] = [];
   #size = 0;
 
   constructor(contentLength: string | null | undefined) {
@@ -208,6 +209,8 @@ export class Body {
     this.#size += chunk.byteLength;
     this.#check(this.#size);
     this.#chunks.push(chunk);
+    // Every chunk takes a hundred bytes and more, also if it brings only one.
+    if (this.#chunks.length === MAX_CHUNKS) this.#chunks = [Buffer.concat(this.#chunks)];
   }
 
   parse(): unknown {
@@ -225,22 +228,31 @@ export class Body {
  * connection, and the client would never learn what was wrong.
  */
 export function readJson(stream: Readable, contentLength: string | undefined): Promise<unknown> {
-  const body = new Body(contentLength);
   return new Promise((resolve, reject) => {
-    // The answer to this is never sent, because there is nobody left to send it to.
-    const gone = () => reject(new ProtocolError('bad_request', 'The client has gone away.'));
-    // It has said so already, and will not repeat it.
-    if (stream.destroyed) return gone();
-    const add = (chunk: Buffer) => {
+    const refuse = (error: unknown) => {
+      // What still arrives is thrown away.
+      stream.off('data', add).resume();
+      reject(error);
+    };
+    let body: Body;
+    const add = (chunk: Buffer | string) => {
       try {
-        body.add(chunk);
+        body.add(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
       } catch (error) {
-        // What still arrives is thrown away.
-        stream.off('data', add).resume();
-        reject(error);
+        refuse(error);
       }
     };
-    stream.on('data', add);
+    // The answer to this is rarely sent, because there is nobody left to send it to.
+    const gone = () => reject(new ProtocolError('bad_request', 'The body could not be read.'));
+    stream.once('error', gone);
+    stream.once('close', gone);
+    // It has said so already, and will not repeat it.
+    if (stream.destroyed) return gone();
+    try {
+      body = new Body(contentLength);
+    } catch (error) {
+      return refuse(error);
+    }
     stream.once('end', () => {
       try {
         resolve(body.parse());
@@ -248,9 +260,17 @@ export function readJson(stream: Readable, contentLength: string | undefined): P
         reject(error);
       }
     });
-    stream.once('error', gone);
-    stream.once('close', gone);
+    stream.on('data', add);
   });
+}
+
+/** Keeps what the answer depends on already, for example because of a middleware for CORS. */
+export function keepVary(
+  headers: Readonly<Record<string, string>>,
+  existing: unknown,
+): Readonly<Record<string, string>> {
+  const own = headers['Vary'];
+  return own && existing ? { ...headers, Vary: `${String(existing)}, ${own}` } : headers;
 }
 
 export function parseJson(body: Uint8Array | string): unknown {

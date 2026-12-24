@@ -316,8 +316,9 @@ proxy do it.
 
 ## WebSockets
 
-`attachWebSocket` accepts connections at `<basePath>/events`. The plugin for Fastify does this by itself, and takes the same
-options. Middleware of your framework does not see the connections, so `authenticate` has to work with the headers of the request. If users authenticate with a header, use the token from the
+`attachWebSocket` accepts connections at `<basePath>/events`. Middleware of your framework does not see them, so
+`authenticate` has to work with the headers of the request. The plugin for Fastify needs none of this: it accepts connections by
+itself, hooks see them like any other request, and options such as `allowedOrigins` are the same. If users authenticate with a header, use the token from the
 first message instead, because browsers cannot set headers on WebSockets:
 
 ```ts

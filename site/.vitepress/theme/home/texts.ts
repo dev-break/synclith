@@ -389,7 +389,7 @@ export const TEXTS: Record<Language, HomeTexts> = {
         python: 'FastAPI, Starlette және басқа ASGI қолданбаларына арналған сервер.',
       },
       guide: 'Нұсқаулықты ашу',
-      copy: '«{command}» көшіру',
+      copy: '«{command}» командасын көшіру',
       copied: 'Көшірілді',
     },
     stage: {

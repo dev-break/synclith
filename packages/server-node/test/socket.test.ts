@@ -170,14 +170,15 @@ describe('WebSockets of a Node.js server', () => {
 
   it('are given up when a client no longer answers', async () => {
     const sync = setup();
-    const { url } = await serve(sync, { pingIntervalMs: 30 });
+    // Client and server share a process, which is slow to answer when the computer is busy.
+    const { url } = await serve(sync, { pingIntervalMs: 250 });
     const [alive, frozen] = [new Client(`${url}/events`), new Client(`${url}/events`)];
     await (await alive.say(hello(sync))).next('ready');
     await (await frozen.say(hello(sync))).next('ready');
     // The connection stays open, but nothing is read any more, as after a loss of the network.
     (frozen.socket as unknown as { _socket: { pause(): void } })._socket.pause();
-    await vi.waitFor(() => expect(sync.connections).toHaveLength(1), { timeout: 2000 });
-    await wait(80);
+    await vi.waitFor(() => expect(sync.connections).toHaveLength(1), { timeout: 4000 });
+    await wait(600);
     expect(sync.connections).toHaveLength(1);
     void sync.bump('countries');
     await alive.next('changed');

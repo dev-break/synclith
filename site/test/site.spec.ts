@@ -224,20 +224,71 @@ test.describe('the packages', () => {
       await expect(selected).toHaveText(name);
       await expect(selected).toBeFocused();
     }
+    // With a modifier, the key belongs to the browser.
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Home');
+    await page.evaluate(() => {
+      const press = { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true };
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', press));
+    });
+    await expect(selected).toHaveText('Vue');
     // The next stop is in the panel, and not another tab.
     await page.keyboard.press('Tab');
     await expect(packages(page).getByRole('button', { name: /^Copy/ })).toBeFocused();
   });
 
-  test('fit on small screens', async ({ page }) => {
+  test('fit on small screens, whichever is chosen', async ({ page }) => {
     for (const path of ['/', '/ru/', '/kk/']) {
       await page.goto(path);
       for (const width of [320, 375, 768]) {
         await page.setViewportSize({ width, height: 800 });
-        const excess = () => document.documentElement.scrollWidth - innerWidth;
-        expect(await page.evaluate(excess), `${path} at ${width}`).toBeLessThanOrEqual(0);
+        const heights = new Set<number>();
+        for (const tab of await packages(page).getByRole('tab').all()) {
+          await tab.click();
+          const cut = await packages(page).evaluate((element) => [
+            document.documentElement.scrollWidth - innerWidth,
+            ...[...element.querySelectorAll('code')].map(
+              (code) => code.scrollWidth - code.clientWidth,
+            ),
+          ]);
+          expect(Math.max(...cut), `${path} at ${width}`).toBeLessThanOrEqual(0);
+          heights.add((await packages(page).boundingBox())!.height);
+          if (path !== '/') continue;
+          const { violations } = await new AxeBuilder({ page }).include('.packages').analyze();
+          expect(violations.map(({ id, nodes }) => [width, id, nodes[0]?.html])).toEqual([]);
+        }
+        // The page does not jump.
+        expect(heights.size).toBe(1);
       }
     }
+  });
+
+  test('have a logo each, and show which one is chosen', async ({ page }) => {
+    await page.goto('/');
+    for (const forcedColors of ['none', 'active'] as const) {
+      await page.emulateMedia({ forcedColors });
+      const marks = await packages(page)
+        .getByRole('tab')
+        .evaluateAll((tabs) =>
+          tabs.map((tab) => [
+            [...tab.querySelectorAll('path')].every((path) => path.getTotalLength() > 20),
+            tab.querySelectorAll('path').length > 0,
+            getComputedStyle(tab, '::after').borderBottomWidth === '2px',
+          ]),
+        );
+      expect(marks).toEqual([0, 1, 2, 3, 4].map((index) => [true, true, index === 0]));
+    }
+  });
+
+  test('are all there without JavaScript', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL: baseURL! });
+    const page = await context.newPage();
+    await page.goto('/');
+    for (const [, command] of PACKAGES) {
+      await expect(packages(page).getByText(command, { exact: true })).toBeVisible();
+    }
+    await expect(packages(page).getByRole('tab')).toHaveCount(0);
+    await context.close();
   });
 });
 

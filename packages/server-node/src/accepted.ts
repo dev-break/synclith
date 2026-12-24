@@ -88,3 +88,13 @@ export function serveWebSocket<P>(
   socket.on('error', () => undefined);
   socket.on('close', end);
 }
+
+/** How long clients have to say goodbye when the server shuts down. */
+const GOODBYE_MS = 2000;
+
+/** A client without network says nothing, and would keep the server from ending. */
+export function terminateSoon(sockets: Iterable<Pick<WebSocketLike, 'terminate'>>): void {
+  setTimeout(() => {
+    for (const socket of sockets) socket.terminate();
+  }, GOODBYE_MS).unref();
+}

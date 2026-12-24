@@ -250,7 +250,7 @@ const handler = createFetchHandler(sync, {
 app.all('/api/synclith/*', (c) => handler(c.req.raw));
 ```
 
-**Fastify:** `createFastifyPlugin` из `@synclith/server/fastify` добавляет все адреса сразу, включая WebSocket. Для них нужен
+**Fastify:** `createFastifyPlugin` из `@synclith/server/fastify` добавляет все адреса сразу, включая WebSocket. Для WebSocket нужен
 `@fastify/websocket`, зарегистрированный раньше:
 
 ```ts
@@ -314,8 +314,9 @@ export async function handle(request: Incoming) {
 
 ## WebSocket {#websockets}
 
-`attachWebSocket` принимает соединения на `<basePath>/events`. Плагин для Fastify делает это сам и принимает те же параметры.
-Middleware вашего фреймворка соединений не видит, поэтому `authenticate` должен обходиться заголовками запроса. Если пользователи аутентифицируются заголовком, используйте вместо него токен из первого сообщения,
+`attachWebSocket` принимает соединения на `<basePath>/events`. Middleware вашего фреймворка их не видит, поэтому `authenticate` должен
+обходиться заголовками запроса. Плагину для Fastify всё это не нужно: он сам принимает соединения, хуки видят их как
+любой другой запрос, а параметры вроде `allowedOrigins` те же. Если пользователи аутентифицируются заголовком, используйте вместо него токен из первого сообщения,
 потому что браузеры не умеют задавать заголовки для WebSocket:
 
 ```ts

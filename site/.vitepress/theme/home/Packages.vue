@@ -153,6 +153,7 @@ p {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   padding: 0 8px;
   border-bottom: 1px solid var(--vp-c-divider);
 }
@@ -186,8 +187,8 @@ p {
   content: '';
   position: absolute;
   inset: auto 8px -1px;
-  height: 2px;
-  background: var(--vp-c-brand-1);
+  /* Not a background, which disappears in high contrast. */
+  border-bottom: 2px solid var(--vp-c-brand-1);
 }
 
 .tabs svg {
@@ -200,7 +201,7 @@ p {
 .panels,
 .panels > div {
   display: grid;
-  /* Long commands scroll. Without this, they would make the page wider than a phone. */
+  /* Without this, long commands would make the page wider than a phone. */
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -224,7 +225,7 @@ p {
 .command {
   display: flex;
   align-items: center;
-  height: 44px;
+  min-height: 44px;
   border-radius: 10px;
   background: var(--vp-c-bg-soft);
 }
@@ -232,12 +233,10 @@ p {
 code {
   flex: 1;
   min-width: 0;
-  padding: 0 4px 0 14px;
-  overflow-x: auto;
+  padding: 10px 4px 10px 14px;
   font-family: var(--vp-font-family-mono);
   font-size: 14px;
-  white-space: nowrap;
-  scrollbar-width: none;
+  line-height: 24px;
 }
 
 .command button {
@@ -245,7 +244,7 @@ code {
   flex-shrink: 0;
   place-items: center;
   width: 44px;
-  height: 100%;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -294,6 +293,22 @@ button:focus-visible {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* Nothing can be chosen then, so everything is shown. */
+@media (scripting: none) {
+  .tabs,
+  .command button {
+    display: none;
+  }
+
+  .panels > div {
+    grid-area: auto;
+  }
+
+  .panels > .hidden {
+    visibility: visible;
+  }
 }
 
 @media (max-width: 640px) {

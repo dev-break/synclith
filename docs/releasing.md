@@ -70,8 +70,7 @@ The workflow can only publish a package that exists and trusts it. This is how a
 4. Start the workflow _Release_, type the version, and choose the registries.
 
 npm examines new versions before it hands them out, which can take several minutes. The workflow waits until every package can be
-downloaded, and makes sure that those it has published have a signed provenance. It proves which commit and which workflow a package
-comes from. Users can check it with `npm audit signatures`.
+downloaded, and makes sure that each has a signed provenance. It proves which commit and which workflow a package comes from. Users can check it with `npm audit signatures`.
 
 When the packages are out, the workflow tags the commit `v<version>` and creates a GitHub release with the text from
 `CHANGELOG.md`. If anything fails, start the workflow again with the same choice: it continues with what is missing.

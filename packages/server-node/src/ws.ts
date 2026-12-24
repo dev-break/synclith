@@ -2,7 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import type { WebSocketOptions } from './accepted.js';
-import { serveWebSocket } from './accepted.js';
+import { serveWebSocket, terminateSoon } from './accepted.js';
 import type { SynclithServer } from './core.js';
 
 export type { WebSocketLike, WebSocketOptions } from './accepted.js';
@@ -20,9 +20,6 @@ type Accept = (request: IncomingMessage, stream: Duplex, head: Buffer) => void;
 const attached = new WeakMap<HttpServer, Map<string, Accept>>();
 
 const REFUSAL = 'HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n';
-
-/** How long clients have to say goodbye when the server shuts down. */
-const GOODBYE_MS = 2000;
 
 /**
  * Accepts WebSockets at `<basePath>/events` of a server of `node:http`. This is also what
@@ -52,9 +49,7 @@ export function attachWebSocket<P>(
     // 1001: going away. Clients connect again, to the next process.
     for (const socket of sockets.clients) socket.close(1001, 'Server is shutting down');
     sockets.close();
-    setTimeout(() => {
-      for (const socket of sockets.clients) socket.terminate();
-    }, GOODBYE_MS).unref();
+    terminateSoon(sockets.clients);
   };
 }
 

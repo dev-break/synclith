@@ -1,6 +1,10 @@
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import fastify from 'fastify';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { once } from 'node:events';
+import { connect } from 'node:net';
+import { Readable } from 'node:stream';
 import { createGunzip, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SynclithServer } from '../src/core.js';
@@ -175,50 +179,144 @@ describe('the plugin for Fastify', () => {
     expect(seen.at(-1)).toHaveProperty('tenant', 'acme');
   });
 
-  it('does not read a body before it knows who has sent it', async () => {
+  it('asks who it is before it complains about a body', async () => {
     const sync = setup();
-    const url = await serve(sync, {
-      authenticate: async (request) => {
-        await wait(5);
-        expect((request.raw as { readableDidRead: boolean }).readableDidRead).toBe(false);
-        return fromHook(request);
-      },
-    });
+    const url = await serve(sync);
     const post = (headers: Record<string, string>, body: string) =>
       fetch(`${url}${PREFIX}/sync`, { method: 'POST', headers, body });
-    expect((await post({}, ' '.repeat(1_000_000))).status).toBe(401);
-    expect((await post(json, ' '.repeat(1_000_000))).status).toBe(413);
-    expect((await post(json, '')).status).toBe(400);
+    for (const [body, status, code] of [
+      [' '.repeat(1_000_000), 413, 'payload_too_large'],
+      ['{', 400, 'bad_request'],
+      ['', 400, 'bad_request'],
+    ] as const) {
+      expect((await post({}, body)).status).toBe(401);
+      const response = await post(json, body);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toHaveProperty('error.code', code);
+    }
     // Whatever the client calls it.
     expect((await post({ Cookie }, question(sync))).status).toBe(200);
   });
 
-  it('reads what a hook has made of the body', async () => {
+  it('refuses a body that is announced as too large without waiting for it', async () => {
+    const url = new URL(await serve(setup()));
+    const socket = connect(Number(url.port), url.hostname);
+    open.push(() => socket.destroy());
+    socket.write(
+      `POST ${PREFIX}/sync HTTP/1.1\r\nHost: a\r\nCookie: ${Cookie}\r\nContent-Length: 70000\r\n\r\n{`,
+    );
+    const [data] = (await once(socket, 'data')) as [Buffer];
+    expect(String(data)).toMatch(/^HTTP\/1.1 413 /);
+  });
+
+  it.each<[string, (app: FastifyInstance) => unknown]>([
+    [
+      'unpack it',
+      (app) =>
+        app.addHook('preParsing', async (request, _reply, payload) =>
+          request.headers['content-encoding'] === 'gzip' ? payload.pipe(createGunzip()) : payload,
+        ),
+    ],
+    [
+      'listen as well, like fastify-raw-body',
+      (app) =>
+        app.addHook('preParsing', (_request, _reply, payload, done) => {
+          payload.on('data', () => undefined);
+          done(null, payload);
+        }),
+    ],
+    [
+      'turn it into text',
+      (app) =>
+        app.addHook('preParsing', async (_request, _reply, payload) => {
+          let text = '';
+          for await (const chunk of payload) text += String(chunk);
+          return Readable.from([text]);
+        }),
+    ],
+    [
+      'replace the result',
+      (app) =>
+        app.addHook('preValidation', async (request) => {
+          request.body = { ...(request.body as object), traceId: 'abc' };
+        }),
+    ],
+  ])('reads a body when hooks %s', async (_what, prepare) => {
     const app = application();
-    app.addHook('preParsing', async (request, _reply, payload) =>
-      request.headers['content-encoding'] === 'gzip' ? payload.pipe(createGunzip()) : payload,
-    );
+    prepare(app);
     const sync = setup();
-    const url = await serve(
-      sync,
-      {
-        authenticate: async (request) => {
-          await wait(20);
-          return fromHook(request);
-        },
-      },
-      app,
-    );
-    const post = (body: Uint8Array<ArrayBuffer>) =>
-      fetch(`${url}${PREFIX}/sync`, {
-        method: 'POST',
-        headers: { ...json, 'Content-Encoding': 'gzip' },
-        body,
-      });
-    expect((await post(new Uint8Array(gzipSync(question(sync))))).status).toBe(200);
-    expect((await post(new Uint8Array(gzipSync(' '.repeat(1_000_000))))).status).toBe(413);
-    // Fails before the user is known. That must not end the process.
-    expect((await post(new Uint8Array(Buffer.from('not compressed')))).status).toBe(400);
+    const authenticate = async (request: FastifyRequest) => {
+      await wait(20);
+      return fromHook(request);
+    };
+    const url = await serve(sync, { authenticate }, app);
+    const response = await fetch(`${url}${PREFIX}/sync`, {
+      method: 'POST',
+      headers: json,
+      body: question(sync),
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('survives a compressed body that is broken or too large', async () => {
+    const app = application();
+    app.addHook('preParsing', async (_request, _reply, payload) => payload.pipe(createGunzip()));
+    const sync = setup();
+    const url = await serve(sync, {}, app);
+    const post = (body: Buffer) =>
+      fetch(`${url}${PREFIX}/sync`, { method: 'POST', headers: json, body: new Uint8Array(body) });
+    expect((await post(gzipSync(question(sync)))).status).toBe(200);
+    expect((await post(gzipSync(' '.repeat(1_000_000)))).status).toBe(413);
+    expect((await post(Buffer.from('not compressed'))).status).toBe(400);
+  });
+
+  it('says nothing wrong about answers without a body', async () => {
+    const app = application();
+    app.addHook('onRequest', async (_request, reply) => void reply.header('Vary', 'Origin'));
+    const url = await serve(setup(), {}, app);
+    const get = (method: string, headers = {}) =>
+      fetch(`${url}${PREFIX}/datasets/countries`, { method, headers: { Cookie, ...headers } });
+    const full = await get('GET');
+    expect(full.headers.get('vary')).toBe('Origin, Cookie, Authorization');
+    const head = await get('HEAD');
+    expect(head.headers.get('content-length')).toBeNull();
+    const cached = await get('GET', { 'If-None-Match': full.headers.get('etag')! });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get('content-length')).toBeNull();
+    expect(cached.headers.get('content-type')).toBeNull();
+  });
+
+  it('is found however the router has been set up', async () => {
+    const routerOptions = {
+      caseSensitive: false,
+      ignoreDuplicateSlashes: true,
+      ignoreTrailingSlash: true,
+    };
+    const app = fastify({ routerOptions });
+    open.push(() => app.close());
+    const plugin = createFastifyPlugin(setup(), { authenticate: () => ALICE, webSocket: false });
+    await app.register(plugin, { prefix: '/api//v1' });
+    for (const path of ['/api/v1/manifest', '//api/v1//manifest', '/API/v1/manifest/']) {
+      expect((await app.inject(path)).statusCode, path).toBe(200);
+    }
+    expect((await app.inject('/api/v1/datasets/')).statusCode).toBe(404);
+  });
+
+  it('keeps the context that hooks have set up, also for WebSockets', async () => {
+    const context = new AsyncLocalStorage<string>();
+    const app = application();
+    app.addHook('onRequest', (request, _reply, done) => context.run(request.url, done));
+    const sync = setup({ reauthenticateIntervalMs: 30 });
+    const seen: (string | undefined)[] = [];
+    const authenticate = () => {
+      seen.push(context.getStore());
+      return ALICE;
+    };
+    const url = await serve(sync, { authenticate }, app);
+    const client = await new Client(events(url)).say(hello(sync));
+    await client.next('ready');
+    await vi.waitFor(() => expect(seen.length).toBeGreaterThan(2));
+    expect(new Set(seen)).toEqual(new Set([`${PREFIX}/events`]));
   });
 
   it('closes its connections with the application', async () => {
@@ -230,5 +328,16 @@ describe('the plugin for Fastify', () => {
     await app.close();
     await client.closed;
     expect(sync.connections).toHaveLength(0);
+  });
+
+  it('does not wait long for clients that have lost their network', async () => {
+    const sync = setup();
+    const app = application();
+    const client = await new Client(events(await serve(sync, {}, app))).say(hello(sync));
+    await client.next('ready');
+    client.socket.pause();
+    const begin = Date.now();
+    await app.close();
+    expect(Date.now() - begin).toBeLessThan(5000);
   });
 });

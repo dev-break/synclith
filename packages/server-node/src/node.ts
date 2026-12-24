@@ -2,7 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SynclithServer } from './core.js';
 import { ProtocolError } from './errors.js';
 import type { ProtocolHandlerOptions } from './http.js';
-import { createProtocolHandler, headerOf, parseJson, pathBelow, readJson } from './http.js';
+import {
+  createProtocolHandler,
+  headerOf,
+  keepVary,
+  parseJson,
+  pathBelow,
+  readJson,
+} from './http.js';
 
 export type NodeHandlerOptions<
   P,
@@ -42,7 +49,7 @@ export function createNodeHandler<P, R extends IncomingMessage = IncomingMessage
     // meantime, for example a middleware that limits the time for a request.
     if (response.destroyed || response.headersSent) return;
     response.writeHead(status, {
-      ...headers,
+      ...keepVary(headers, response.getHeader('Vary')),
       ...(body === null ? {} : { 'Content-Length': Buffer.byteLength(body) }),
     });
     response.end(body);
