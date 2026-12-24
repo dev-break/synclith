@@ -21,8 +21,6 @@ export interface PostgresClient extends PostgresQueryable {
   release(error?: Error | boolean): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as `pg` declares them
   on?(event: 'error', listener: (error: any) => void): unknown;
-  on?(event: 'end', listener: () => void): unknown;
-  on?(event: 'notification', listener: (message: { channel: string }) => void): unknown;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   off?(event: 'error', listener: (error: any) => void): unknown;
 }
@@ -112,7 +110,7 @@ export class PostgresVersionStore<P extends PostgresPool = PostgresPool> impleme
   readonly #meta: string;
   readonly #channel: string | null;
   /** Only there if it was asked for. */
-  readonly listen?: (onChange: () => void, signal: AbortSignal) => Promise<void>;
+  declare readonly listen?: (onChange: () => void, signal: AbortSignal) => Promise<void>;
   /** What has been started in the transactions of `transaction()` and is not finished yet. */
   readonly #unfinished = new WeakMap<object, Set<Promise<unknown>>>();
 
@@ -124,6 +122,9 @@ export class PostgresVersionStore<P extends PostgresPool = PostgresPool> impleme
     this.#meta = meta;
     this.#channel = channel;
     if (channel !== null) {
+      if (Buffer.byteLength(channel) > 63) {
+        throw new RangeError('The name of a channel may have 63 bytes. Use a shorter prefix');
+      }
       const { connect } = pool;
       if (!connect) throw new TypeError('This pool cannot connect() to listen for changes');
       if ((pool as { options?: { max?: number } }).options?.max === 1) {
@@ -280,7 +281,9 @@ DO UPDATE SET "revision" = v."revision" + 1, "changed_at" = now()`,
    * PostgreSQL delivers it after the commit, once per transaction, and not at all after a rollback.
    */
   async #announce(on: PostgresQueryable): Promise<void> {
-    if (this.#channel !== null) await on.query("SELECT pg_notify($1, '')", [this.#channel]);
+    if (this.#channel === null) return;
+    // As text, because Prisma refuses to read a result without a type.
+    await on.query("SELECT pg_notify($1, '')::text AS announced", [this.#channel]);
   }
 
   async bumpAlone(keys: readonly RevisionKey[]): Promise<void> {

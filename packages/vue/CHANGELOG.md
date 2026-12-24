@@ -14,6 +14,12 @@ All packages share this file and their version number. The format follows
   languages. Polling goes on in case a signal is lost. A connection that delivers nothing, for example through PgBouncer in
   transaction mode, is noticed and reported. New counters: `signals` and `listen_failures`.
 
+### Fixed
+
+- Servers: a client that connected in the very moment in which its partition changed, as the only one of that partition, was told
+  only with the next regular poll
+- Servers: after an outage of the database, a change that was reported meanwhile is announced within a second, however rare polls are
+
 ## 1.3.0 - 2026-12-24
 
 ### Added

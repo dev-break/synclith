@@ -63,6 +63,9 @@ class SQLAlchemyVersionStore:
             connection per process while clients are connected. All processes need it.
     """
 
+    #: Only there with ``notify=True``.
+    listen: Callable[[Callable[[], None]], Awaitable[None]]
+
     def __init__(
         self,
         engine: Engine | AsyncEngine,
@@ -101,11 +104,12 @@ class SQLAlchemyVersionStore:
                 f"notify=True needs PostgreSQL and one of the drivers {', '.join(DRIVERS)}, not "
                 f"{engine.dialect.name}+{engine.dialect.driver}"
             )
+        if notify and len(self.versions.name.encode()) > 63:
+            raise ValueError("The name of a channel may have 63 bytes. Use a shorter prefix")
         #: Where changes are announced, if they are.
         self.channel: str | None = self.versions.name if notify else None
-        self.listen: Callable[[Callable[[], None]], Awaitable[None]] | None = (
-            functools.partial(listen, engine, self.versions.name) if notify else None
-        )
+        if notify:
+            self.listen = functools.partial(listen, engine, self.versions.name)
 
     # -- Setup -------------------------------------------------------------------------
 

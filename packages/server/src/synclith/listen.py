@@ -12,7 +12,7 @@ import contextlib
 import secrets
 import selectors
 import socket
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
@@ -30,6 +30,9 @@ DRIVERS = ("psycopg", "psycopg2", "asyncpg")
 CHECK_INTERVAL = 30.0
 #: Seconds for everything that should take milliseconds.
 PATIENCE = 10.0
+#: Seconds that the thread of a synchronous driver waits without a break. The interpreter cannot
+#: end earlier if nobody has stopped the event loop properly.
+SLICE = 1.0
 #: Seconds between two signals. Many commits in a row are answered with a few looks.
 SPACING = 0.1
 
@@ -60,7 +63,7 @@ async def listen(engine: Engine | AsyncEngine, channel: str, changed: Callable[[
     own = f"synclith_check_{secrets.token_hex(8)}"
     opening = asyncio.create_task(ears.open((channel, own)), name="synclith-listener-opening")
     try:
-        async with asyncio.timeout(PATIENCE):
+        async with _patience("No connection to PostgreSQL was free to listen"):
             await asyncio.shield(opening)
         await _check(ears, own)
         while True:
@@ -96,18 +99,24 @@ async def _check(ears: Ears, own: str, channel: str | None = None) -> bool:
     sends to itself, and loses the rest.
     """
     came = False
-    async with asyncio.timeout(PATIENCE):
+    async with _patience("PostgreSQL does not answer, or no connection is free to ask it"):
         await ears.send(own)
+    async with _patience(
+        "PostgreSQL accepts LISTEN on this connection but delivers nothing. A pooler in between, "
+        "such as PgBouncer in transaction mode, has this effect"
+    ):
+        while own not in (heard := await ears.hear(PATIENCE)):
+            came = came or channel in heard
+    return came or channel in heard
+
+
+@contextlib.asynccontextmanager
+async def _patience(problem: str) -> AsyncIterator[None]:
     try:
         async with asyncio.timeout(PATIENCE):
-            while own not in (heard := await ears.hear(PATIENCE)):
-                came = came or channel in heard
-    except TimeoutError:
-        raise ConnectionError(
-            "PostgreSQL accepts LISTEN on this connection but delivers nothing. A pooler in "
-            "between, such as PgBouncer in transaction mode, has this effect"
-        ) from None
-    return came or channel in heard
+            yield
+    except TimeoutError as error:
+        raise ConnectionError(problem) from error
 
 
 def _ears(engine: Engine | AsyncEngine) -> Ears:
@@ -187,14 +196,19 @@ class BlockingEars:
         await self._run(execute)
 
     async def hear(self, seconds: float) -> set[str]:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + seconds
+
         def wait() -> set[str]:
             assert self._inbox is not None  # noqa: S101
             heard = self._inbox.take()
-            if not heard and self._selector.select(seconds):
+            if not heard and self._selector.select(max(0.0, min(SLICE, deadline - loop.time()))):
                 heard = self._inbox.take()
             return heard
 
-        return await self._run(wait)
+        while not (heard := await self._run(wait)) and loop.time() < deadline:
+            pass
+        return heard
 
     async def close(self) -> None:
         # Ends a wait that nobody waits for any more. The thread closes the connection after
@@ -203,7 +217,12 @@ class BlockingEars:
 
         def close() -> None:
             with contextlib.suppress(Exception):
-                if self._connection is not None:
+                if self._raw is not None:
+                    # Not close(): SQLAlchemy would try to roll something back first, and complain
+                    # loudly if the connection is lost.
+                    self._connection.invalidate()
+                    self._raw.close()
+                elif self._connection is not None:
                     self._connection.close()
             self._selector.close()
             self._bell.close()
@@ -234,11 +253,17 @@ class AsyncEars:
             await connection.execute(select(func.pg_notify(channel, "")))
 
     async def close(self) -> None:
-        if self._connection is not None:
-            await self._connection.close()
-        # SQLAlchemy lets go of a connection of psycopg that was detached, but does not close it.
-        if self._raw is not None:
-            await self._raw.close()
+        try:
+            if self._connection is not None:
+                # SQLAlchemy would try to roll something back first, and complain loudly if the
+                # connection is lost.
+                if self._raw is not None:
+                    await self._connection.invalidate()
+                await self._connection.close()
+        finally:
+            # It lets go of what was detached, but does not close it.
+            if self._raw is not None:
+                await self._raw.close()
 
 
 class PsycopgEars(AsyncEars):

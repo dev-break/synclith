@@ -220,6 +220,60 @@ describe('races', () => {
     }
   });
 
+  it.each([0, 1])('reach the first one of a partition, after %i failures', async (failures) => {
+    const store = new PausedStore();
+    // Nobody can count on the next regular poll.
+    const [sync, box] = [build({ store, pollIntervalMs: 60_000 }), new Inbox()];
+    const first = new Inbox();
+    const other = sync.connect(BOB, first.send);
+    await first.next('ready');
+    await wait(5);
+    sync.nudge();
+    await vi.waitFor(() => expect(counter(sync, 'polls')).toBe(1));
+    // Eve is the only one of her partition, and it changes while she is still reading.
+    const read = gate();
+    store.after = read.pass;
+    const connection = sync.connect(EVE, box.send);
+    await read.waiting;
+    store.after = null;
+    let left = failures;
+    store.before = () => {
+      if (left > 0) {
+        left -= 1;
+        throw new Error('the database is gone');
+      }
+    };
+    void sync.bump('departments', { partition: 'globex' });
+    await vi.waitFor(() => expect(counter(sync, 'polls')).toBe(2), { timeout: 3000 });
+    read.open();
+    const { departments } = await sync.versions(EVE);
+    expect((await box.next('ready')).versions['departments']).not.toBe(departments);
+    expect(await box.next('changed')).toEqual({ type: 'changed', versions: { departments } });
+    expect(await box.silence()).toEqual([]);
+    // One poll for the news, and one for her. Nothing keeps the hub going.
+    expect(counter(sync, 'polls')).toBe(3);
+    connection.close();
+    other.close();
+  });
+
+  it('do not wait for the next regular poll after an outage', async () => {
+    const store = new PausedStore();
+    const [sync, box] = [build({ store, pollIntervalMs: 60_000 }), new Inbox()];
+    const connection = sync.connect(BOB, box.send);
+    await box.next('ready');
+    let failures = 1;
+    store.before = () => {
+      if (failures > 0) {
+        failures -= 1;
+        throw new Error('the database is gone');
+      }
+    };
+    void sync.bump('countries');
+    expect(keys(await box.next('changed'))).toEqual(['countries']);
+    expect(counter(sync, 'poll_failures')).toBe(1);
+    connection.close();
+  });
+
   it('of a poll that overtakes the first read: nothing is lost, nothing goes back', async () => {
     const store = new PausedStore();
     const [sync, first, second] = [build({ store }), new Inbox(), new Inbox()];

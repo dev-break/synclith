@@ -15,7 +15,6 @@ TypeScript or JavaScript. For the ideas behind it, read [Consistency](consistenc
 - [Using a WebSocket you already have](#using-a-websocket-you-already-have)
 - [Together with Python](#together-with-python)
 - [Several server processes](#several-server-processes)
-
 - [Monitoring](#monitoring)
 - [Options](#options)
 
@@ -436,14 +435,20 @@ const store = new PostgresVersionStore(pool, { notify: true });
 
 The transaction that changes a version then announces it with `NOTIFY`, and every process that has clients listens. In
 [our measurement](benchmarks.md#between-processes), this takes a few milliseconds instead of half a second. Polling goes on, and finds
-whatever could not be heard. You can make it rarer, with `pollIntervalMs: 30_000` for example. A change then takes that long only if its signal
-was lost.
+whatever could not be heard. You can make it rarer, with `pollIntervalMs: 30_000` for example, but only once all processes and triggers send signals. Until then, a change without
+a signal takes that long. Afterwards, that happens only if a signal was lost.
 
 - All processes need the option, also those that only write. Pass it to [`postgresTriggers()`](#with-triggers)
   as well, with `store: { notify: true }`, and create the triggers again.
-- Listening keeps one connection of the pool while clients are connected, so allow for one more. It has to lead to PostgreSQL directly, or through a pooler in session mode. PgBouncer in transaction mode loses
+- Listening keeps one connection of the pool for each store while clients are connected, so allow for one more. A
+  pool with `max: 1` is refused. The connection has to lead to PostgreSQL directly, or through a pooler in session mode. PgBouncer in transaction mode loses
   signals. Synclith notices that, reports it, and counts `listen_failures`.
-- PostgreSQL does not allow `NOTIFY` in transactions with a two-phase commit.
+- `pool.end()` waits for this connection. When shutting down, close the WebSockets first.
+- PostgreSQL does not allow `NOTIFY` in transactions with a two-phase commit. With this option, such a transaction fails at
+  `PREPARE TRANSACTION` if it changes a version, also through a trigger.
+- PostgreSQL commits transactions with `NOTIFY` one after the other, in the whole database. Reference data changes too rarely for that to
+  matter. For [triggers](#with-triggers) on tables that are written all the time, it does.
+- The database user needs no additional privileges.
 - A signal says nothing about what has changed. Whoever may connect to the database can send one. All it causes is a look at the
   version table.
 

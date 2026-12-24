@@ -234,7 +234,7 @@ export class Connection<P> {
     this.#readAt = this.#hub.tick();
     if (this.#missedNews) {
       this.#missedNews = false;
-      this.#hub.wake();
+      this.#hub.lookAgain();
     }
     const accessRevision = snapshot.count(accessKey(this.identity), '');
     if (this.#accessRevision !== null && this.#accessRevision !== accessRevision) {
@@ -343,6 +343,7 @@ export class Hub<P> {
   readonly #auditRepair: boolean;
   /** Exists only while somebody is connected, so nothing has to be started or stopped. */
   #watcher: Signal | null = null;
+  #hasNews = false;
   /** Ends listening when everybody has left. */
   #listening: AbortController | null = null;
   readonly #everybodyLeft = new Signal();
@@ -371,8 +372,14 @@ export class Hub<P> {
     for (const connection of this.connections) connection.registryChanged();
   }
 
-  /** Polls as soon as possible. */
+  /** Polls as soon as possible, because somebody knows that there is news. */
   wake(): void {
+    this.#hasNews = true;
+    this.#watcher?.set();
+  }
+
+  /** The same for the hub itself, which wants to look again without knowing any news. */
+  lookAgain(): void {
     this.#watcher?.set();
   }
 
@@ -392,6 +399,7 @@ export class Hub<P> {
     this.sync.metrics.record('connections_opened');
     if (!this.#watcher) {
       this.#watcher = new Signal();
+      this.#hasNews = false;
       this.#last = null;
       void this.#watch(this.#watcher);
       if (this.sync.store.listen) {
@@ -419,13 +427,21 @@ export class Hub<P> {
   }
 
   async #watch(signal: Signal): Promise<void> {
+    let patience = this.pollIntervalMs;
     while (this.#watcher === signal) {
-      await signal.wait(this.pollIntervalMs);
+      await signal.wait(patience);
       if (this.#watcher !== signal) return;
       signal.clear();
+      const hasNews = this.#hasNews;
+      this.#hasNews = false;
+      patience = this.pollIntervalMs;
       try {
-        await this.#poll(signal);
+        await this.#poll(signal, hasNews);
       } catch (error) {
+        if (this.#watcher !== signal) return;
+        // What somebody has reported does not have to wait for a rare poll.
+        this.#hasNews ||= hasNews;
+        patience = Math.min(patience, FIRST_RETRY_MS);
         // Typically the database being unavailable for a moment. Clients keep their data, and
         // the next poll that succeeds catches up.
         this.sync.metrics.record('poll_failures');
@@ -483,7 +499,7 @@ export class Hub<P> {
     this.#isAuditing = false;
   }
 
-  async #poll(watcher: Signal): Promise<void> {
+  async #poll(watcher: Signal, hasNews: boolean): Promise<void> {
     const startedAt = this.tick();
     const partitions = new Set<string>();
     for (const connection of this.connections) {
@@ -496,7 +512,9 @@ export class Hub<P> {
     const last = this.#last;
     const hasChanged = last === null || !snapshot.equals(last.snapshot);
     // Not only because somebody new is here, whose partition nobody has asked for before.
-    const isNews = last === null || snapshot.differsIn(last.partitions, last.snapshot);
+    // And not only because of that: a partition may have changed just before somebody asked for it
+    // the first time.
+    const isNews = hasNews || last === null || snapshot.differsIn(last.partitions, last.snapshot);
     this.#last = { snapshot, partitions };
     let isMissing = false;
     for (const connection of [...this.connections]) {
@@ -509,6 +527,6 @@ export class Hub<P> {
         else isMissing = true;
       }
     }
-    if (isMissing) this.wake();
+    if (isMissing) this.lookAgain();
   }
 }

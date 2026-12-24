@@ -18,6 +18,13 @@ const PATIENCE_MS = 10_000;
 /** Between two signals. Many commits in a row are answered with a few looks. */
 const SPACING_MS = 100;
 
+/** What a client of `pg` offers in addition. Others are not heard of, which the check reveals. */
+interface ListeningClient extends PostgresClient {
+  on?(event: 'error', listener: (error: unknown) => void): unknown;
+  on?(event: 'end', listener: () => void): unknown;
+  on?(event: 'notification', listener: (message: { channel: string }) => void): unknown;
+}
+
 const quote = (channel: string) => `"${channel.replaceAll('"', '""')}"`;
 
 /**
@@ -37,12 +44,8 @@ export async function listen(
   signal.addEventListener('abort', stop, { once: true });
   if (signal.aborted) stop();
   try {
-    const connecting = pool.connect();
-    const client = await Promise.race([clientInTime(connecting), stopped]);
-    if (client === STOPPED) {
-      returnWhenItComes(connecting);
-      return;
-    }
+    const client = await take(pool.connect(), stopped);
+    if (client === STOPPED) return;
     // Stays there for good. An error that nobody listens to ends the process, even while the
     // connection is being closed.
     const lost = new Promise<never>((_resolve, reject) => {
@@ -70,7 +73,7 @@ const STOPPED = Symbol('stopped');
 /** Never ends by itself, unless something fails. After `ending`, it does nothing more. */
 async function hearAll(
   pool: PostgresQueryable,
-  client: PostgresClient,
+  client: ListeningClient,
   channel: string,
   onChange: () => void,
   ending: AbortSignal,
@@ -102,7 +105,7 @@ async function hearAll(
    */
   const check = async (): Promise<boolean> => {
     let came = false;
-    await inTime(pool.query("SELECT pg_notify($1, '')", [own]));
+    await inTime(pool.query("SELECT pg_notify($1, '')::text AS announced", [own]));
     const deadline = performance.now() + PATIENCE_MS;
     for (;;) {
       const channels = await hear(Math.max(0, deadline - performance.now()));
@@ -131,19 +134,25 @@ async function hearAll(
   }
 }
 
-async function clientInTime(connecting: Promise<PostgresClient>): Promise<PostgresClient> {
+/**
+ * Waits for a client. One that comes too late goes back to the pool, or it would be missing there
+ * forever. But only once: the second time, it may already belong to somebody else.
+ */
+async function take(
+  connecting: Promise<PostgresClient>,
+  stopped: Promise<typeof STOPPED>,
+): Promise<ListeningClient | typeof STOPPED> {
+  const inTime = within(PATIENCE_MS, connecting, 'No connection to PostgreSQL is free to listen');
+  let client: PostgresClient | typeof STOPPED | null = null;
   try {
-    return await within(PATIENCE_MS, connecting, 'No connection to PostgreSQL is free to listen');
-  } catch (error) {
-    returnWhenItComes(connecting);
-    throw error;
+    client = await Promise.race([inTime, stopped]);
+    return client as ListeningClient | typeof STOPPED;
+  } finally {
+    if (client === null || client === STOPPED) {
+      connecting.then(
+        (late) => late.release(),
+        () => undefined,
+      );
+    }
   }
-}
-
-/** A client that comes too late goes back to the pool, or it would be missing there forever. */
-function returnWhenItComes(connecting: Promise<PostgresClient>): void {
-  connecting.then(
-    (client) => client.release(),
-    () => undefined,
-  );
 }

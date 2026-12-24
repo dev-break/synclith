@@ -39,7 +39,10 @@ class FakeClient extends EventEmitter {
     return { rows: [] };
   };
 
+  /** As in `pg-pool`: the second time, the client may belong to somebody else. */
   release(error?: unknown): void {
+    if (this.released.length > 0)
+      throw new Error('Release called on client which has already been released');
     this.released.push(error);
   }
 }
@@ -150,6 +153,15 @@ describe('listen', () => {
     arrive(late);
     await vi.advanceTimersByTimeAsync(0);
     expect(late.released).toEqual([undefined]);
+    // Once, however long it takes. After that, it belongs to somebody else.
+    const third = start(new Promise((resolve) => (arrive = resolve)));
+    third.ending.abort();
+    await third.running;
+    await vi.advanceTimersByTimeAsync(30_000);
+    const later = new FakeClient();
+    arrive(later);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(later.released).toEqual([undefined]);
     // A hanging query that fails in the end is nobody's concern any more.
     client.emit('error', new Error('terminated'));
   });
@@ -210,7 +222,8 @@ describe.skipIf(!POSTGRES_URL)('signals of PostgreSQL', () => {
     const box = new Inbox();
     const connection = sync.connect(ALICE, box.send);
     await box.next('ready');
-    await until(() => counter(sync, 'signals') >= 1);
+    // The first look as well. It would find a change without any signal.
+    await until(() => counter(sync, 'signals') >= 1 && counter(sync, 'polls') >= 1);
     return { box, connection };
   };
   /** Commits a change as another process would. Returns the new version. */
@@ -355,6 +368,13 @@ describe.skipIf(!POSTGRES_URL)('signals of PostgreSQL', () => {
     expect(statements).not.toMatch(/notify|listen /i);
     expect(postgresTriggers({ table: 't', dataset: 'd' }).join('\n')).not.toContain('notify');
     expect(sync.store.listen).toBeUndefined();
+  });
+
+  it('allow the names of channels that PostgreSQL allows', () => {
+    const store = (length: number) =>
+      new PostgresVersionStore(connect(), { notify: true, prefix: 'x'.repeat(length - 8) });
+    expect(() => store(63)).not.toThrow();
+    expect(() => store(64)).toThrow(/63 bytes/);
   });
 
   it('need a pool that can spare a connection', () => {

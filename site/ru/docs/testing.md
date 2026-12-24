@@ -7,8 +7,8 @@
 | Клиент, `packages/client/test`       | 196   | Движок, хранилище, вкладки, канал, транспорт и настоящий сервер на Python                       |
 | Vue, `packages/vue/test`             | 12    | Composables, рендеринг на сервере, Pinia, Vuex                                                  |
 | React, `packages/react/test`         | 14    | Хуки, строгий режим, гидратация, скрытое содержимое, Redux, Zustand                             |
-| Python, `packages/server/tests`      | 320   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
-| Node.js, `packages/server-node/test` | 355   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
+| Python, `packages/server/tests`      | 326   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
+| Node.js, `packages/server-node/test` | 359   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
 | Соответствие, `conformance/test`     | 279   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
 | Браузер, `e2e`                       | 245   | Оба демо-приложения и примеры во всех сочетаниях, в Chromium, Firefox и WebKit                  |
 
@@ -68,8 +68,8 @@
 | Набор                                                 | Результат                    |
 | ----------------------------------------------------- | ---------------------------- |
 | Клиент, Vue и React, Node.js 24.21                    | 196, 12, 14 пройдено         |
-| Сервер на Node.js, SQLite и PostgreSQL 17             | 355 пройдено                 |
-| Сервер на Python 3.13, SQLite и PostgreSQL 17         | 318 пройдено, 2 пропущено¹   |
+| Сервер на Node.js, SQLite и PostgreSQL 17             | 359 пройдено                 |
+| Сервер на Python 3.13, SQLite и PostgreSQL 17         | 324 пройдено, 2 пропущено¹   |
 | Соответствие, SQLite и PostgreSQL 17                  | 279 пройдено                 |
 | Браузер, Chromium 161, Firefox 162, WebKit 27.2       | 99, 73, 73 пройдено          |
 | Доступность (axe), все страницы обоих демо-приложений | нарушений нет                |

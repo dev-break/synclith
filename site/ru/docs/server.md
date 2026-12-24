@@ -270,14 +270,18 @@ store = SQLAlchemyVersionStore(engine, notify=True)
 
 Тогда транзакция, которая меняет версию, сообщает об этом через `NOTIFY`, а каждый процесс, к которому подключены клиенты, слушает. В
 [нашем замере](benchmarks.md#between-processes) это занимает несколько миллисекунд вместо половины секунды. Опрос таблицы продолжается и
-находит то, что не удалось услышать. Его можно сделать реже, например с `poll_interval=30`. Так долго изменение будет идти, только если его
-сигнал потерялся.
+находит то, что не удалось услышать. Его можно сделать реже, например с `poll_interval=30`, но только когда сигналы посылают уже все процессы и триггеры. До этого изменения без
+сигнала ждут следующего опроса. Потом столько ждать придётся, только если сигнал потерялся.
 
 - Параметр нужен всем процессам, в том числе тем, которые только пишут. После его изменения создайте
   [триггеры](#with-triggers) заново.
-- Пока подключены клиенты, каждый процесс занимает ещё одно соединение, сверх пула. Работает с psycopg, psycopg2 и asyncpg. Оно должно вести к PostgreSQL напрямую или через пулер в режиме сессий. PgBouncer в режиме транзакций теряет
+- Пока подключены клиенты, каждый процесс занимает ещё одно соединение, сверх пула. Прослушивание работает с psycopg, psycopg2 и asyncpg. Соединение должно идти к PostgreSQL напрямую или через пулер в режиме сессий. PgBouncer в режиме транзакций теряет
   сигналы. Synclith это замечает, сообщает и увеличивает `listen_failures`.
-- В транзакциях с двухфазной фиксацией PostgreSQL не разрешает `NOTIFY`.
+- В транзакциях с двухфазной фиксацией PostgreSQL не разрешает `NOTIFY`. С этим параметром такая транзакция завершится ошибкой на
+  `PREPARE TRANSACTION`, если она меняет версию, в том числе через триггер.
+- Транзакции с `NOTIFY` PostgreSQL фиксирует по очереди во всей базе данных. Справочные данные меняются слишком редко, чтобы это было
+  заметно. Для [триггеров](#with-triggers) на таблицах, в которые пишут постоянно, это уже важно.
+- Дополнительные права пользователю базы данных не нужны.
 - Сигнал не говорит, что именно изменилось. Послать его может любой, кто имеет доступ к базе данных, но вызовет он только обращение к
   таблице версий.
 
@@ -299,23 +303,23 @@ sync = Synclith(
 )
 ```
 
-| Счётчик                                                                                             | Описание                                                                                             |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `sync_requests`                                                                                     | Запросы к `/sync`                                                                                    |
-| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Результаты по справочникам                                                                           |
-| `loads`, `load_seconds`, `load_failures`                                                            | Вызовы загрузчиков                                                                                   |
-| `payload_cache_hits`                                                                                | Ответы без вызова загрузчика                                                                         |
-| `connections_opened`, `connections_closed`, `connections_revoked`                                   | Соединения WebSocket                                                                                 |
-| `notifications_sent`, `notifications_failed`                                                        | Доставка                                                                                             |
-| `polls`, `poll_failures`                                                                            | Обращения к таблице версий                                                                           |
-| `signals`, `listen_failures`                                                                        | [Сигналы](#signals-of-postgresql) других процессов и случаи, когда их не удаётся услышать            |
-| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Отказы                                                                                               |
-| `stale_operations_rejected`                                                                         | Операции, остановленные `require_current()`                                                          |
-| `audits`, `audit_failures`                                                                          | Проверки в ходе [аудита](#finding-changes-nobody-has-reported) и аудиты, которые завершились ошибкой |
-| `unreported_changes`, `audits_inconclusive`                                                         | Что он нашёл                                                                                         |
+| Счётчик                                                                                             | Описание                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sync_requests`                                                                                     | Запросы к `/sync`                                                                                                                                    |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Результаты по справочникам                                                                                                                           |
+| `loads`, `load_seconds`, `load_failures`                                                            | Вызовы загрузчиков                                                                                                                                   |
+| `payload_cache_hits`                                                                                | Ответы без вызова загрузчика                                                                                                                         |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | Соединения WebSocket                                                                                                                                 |
+| `notifications_sent`, `notifications_failed`                                                        | Доставка                                                                                                                                             |
+| `polls`, `poll_failures`                                                                            | Обращения к таблице версий                                                                                                                           |
+| `signals`, `listen_failures`                                                                        | Услышанные [сигналы](#signals-of-postgresql), в том числе от этого же процесса и один в начале прослушивания, и случаи, когда их не удаётся услышать |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Отказы                                                                                                                                               |
+| `stale_operations_rejected`                                                                         | Операции, остановленные `require_current()`                                                                                                          |
+| `audits`, `audit_failures`                                                                          | Проверки в ходе [аудита](#finding-changes-nobody-has-reported) и аудиты, которые завершились ошибкой                                                 |
+| `unreported_changes`, `audits_inconclusive`                                                         | Что он нашёл                                                                                                                                         |
 
 `len(sync.connections)` показывает, сколько клиентов подключено прямо сейчас. Оповещения стоит настроить на
-`load_failures`, `poll_failures`, `audit_failures`, `unreported_changes` и `rejected_origins`. Последний обычно указывает на неверно настроенный прокси.
+`load_failures`, `poll_failures`, `listen_failures`, `audit_failures`, `unreported_changes` и `rejected_origins`. Последний обычно указывает на неверно настроенный прокси.
 
 ## Параметры {#options}
 
