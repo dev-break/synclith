@@ -29,7 +29,7 @@ const BASELINE = 'https://synclith-baseline.devbreak.dev';
           <a class="button" :href="GITHUB">GitHub</a>
           <p class="facts">{{ texts.facts }}</p>
         </div>
-        <Packages :texts="texts.packages" />
+        <Packages :texts="texts.packages" :docs="docs" />
       </section>
 
       <section class="live">

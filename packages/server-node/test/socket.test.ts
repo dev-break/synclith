@@ -5,7 +5,6 @@ import { connect as connectSocket } from 'node:net';
 import websocket from '@fastify/websocket';
 import fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WebSocket } from 'ws';
 import type { SynclithServer } from '../src/core.js';
 import type { SocketTransport } from '../src/socket.js';
 import { ProtocolError } from '../src/errors.js';
@@ -14,12 +13,10 @@ import type { AttachOptions } from '../src/ws.js';
 import { attachWebSocket, serveWebSocket } from '../src/ws.js';
 import type { User } from './helpers.js';
 import { ALICE, BOB, build, wait } from './helpers.js';
+import { Client, closeAll, hello, open } from './socket-client.js';
 
 const BASE = '/api/synclith';
-const open: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const close of open.splice(0).reverse()) await close();
-});
+afterEach(closeAll);
 
 const users = (): Record<string, User> => ({ alice: ALICE, bob: BOB });
 const setup = (options: Parameters<typeof build>[0] = {}) =>
@@ -54,53 +51,6 @@ async function serve(
   });
   return { url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}${BASE}`, server, detach };
 }
-
-/** A client that is not the library, to see exactly what goes over the wire. */
-class Client {
-  readonly messages: Record<string, unknown>[] = [];
-  readonly closed: Promise<number>;
-  readonly socket: WebSocket;
-
-  constructor(url: string, headers: Record<string, string> = { Cookie: 'user=alice' }) {
-    this.socket = new WebSocket(url, { headers });
-    this.socket.on('message', (data) =>
-      this.messages.push(JSON.parse(String(data)) as Record<string, unknown>),
-    );
-    this.closed = new Promise((resolve, reject) => {
-      this.socket.on('close', (code) => resolve(code));
-      this.socket.on('error', reject);
-    });
-    this.closed.catch(() => undefined);
-    open.push(() => this.socket.terminate());
-  }
-
-  async say(message: unknown): Promise<this> {
-    if (this.socket.readyState === WebSocket.CONNECTING) {
-      await new Promise((resolve) => this.socket.once('open', resolve));
-    }
-    this.socket.send(
-      typeof message === 'string' || Buffer.isBuffer(message) ? message : JSON.stringify(message),
-    );
-    return this;
-  }
-
-  async next(type: string): Promise<Record<string, unknown>> {
-    const deadline = Date.now() + 3000;
-    for (;;) {
-      const index = this.messages.findIndex((message) => message['type'] === type);
-      if (index >= 0) return this.messages.splice(0, index + 1)[index]!;
-      if (Date.now() > deadline) throw new Error(`No "${type}" has arrived`);
-      await wait(2);
-    }
-  }
-}
-
-const hello = (sync: SynclithServer<User>, changes: object = {}) => ({
-  type: 'hello',
-  protocol: 1,
-  context: sync.contextKey(ALICE),
-  ...changes,
-});
 
 describe('WebSockets of a Node.js server', () => {
   it('deliver ready, changes and pings', async () => {
@@ -220,14 +170,15 @@ describe('WebSockets of a Node.js server', () => {
 
   it('are given up when a client no longer answers', async () => {
     const sync = setup();
-    const { url } = await serve(sync, { pingIntervalMs: 30 });
+    // Client and server share a process, which is slow to answer when the computer is busy.
+    const { url } = await serve(sync, { pingIntervalMs: 250 });
     const [alive, frozen] = [new Client(`${url}/events`), new Client(`${url}/events`)];
     await (await alive.say(hello(sync))).next('ready');
     await (await frozen.say(hello(sync))).next('ready');
     // The connection stays open, but nothing is read any more, as after a loss of the network.
     (frozen.socket as unknown as { _socket: { pause(): void } })._socket.pause();
-    await vi.waitFor(() => expect(sync.connections).toHaveLength(1), { timeout: 2000 });
-    await wait(80);
+    await vi.waitFor(() => expect(sync.connections).toHaveLength(1), { timeout: 4000 });
+    await wait(600);
     expect(sync.connections).toHaveLength(1);
     void sync.bump('countries');
     await alive.next('changed');

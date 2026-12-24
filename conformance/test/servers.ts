@@ -11,6 +11,12 @@ const root = resolve(import.meta.dirname, '../..');
 const local = join(root, '.venv/bin/python');
 const python = process.env['SYNCLITH_PYTHON'] ?? (existsSync(local) ? local : 'python3');
 
+const node = ({ url, port }: { url: string; port: number }) => ({
+  command: process.execPath,
+  args: ['--disable-warning=ExperimentalWarning', join(root, 'conformance/servers/node/app.ts')],
+  env: { DATABASE_URL: url, PORT: String(port) },
+});
+
 /** Every implementation of a server. Another one takes one more line, and `servers/<name>`. */
 export const SERVERS = {
   Python: ({ url, port }: { url: string; port: number }) => ({
@@ -21,11 +27,12 @@ export const SERVERS = {
     ],
     env: { DATABASE_URL: url.replace('postgresql:', 'postgresql+psycopg:') },
   }),
-  'Node.js': ({ url, port }: { url: string; port: number }) => ({
-    command: process.execPath,
-    args: ['--disable-warning=ExperimentalWarning', join(root, 'conformance/servers/node/app.ts')],
-    env: { DATABASE_URL: url, PORT: String(port) },
-  }),
+  'Node.js': node,
+  /** The same application, with other adapters for HTTP and WebSockets. */
+  'Node.js with Fastify': (place: { url: string; port: number }) => {
+    const { env, ...rest } = node(place);
+    return { ...rest, env: { ...env, FRAMEWORK: 'fastify' } };
+  },
 };
 export type ServerName = keyof typeof SERVERS;
 

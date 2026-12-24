@@ -38,6 +38,8 @@ await sync.transaction(async (tx) => {
 });
 ```
 
+For Fastify, one plugin from `@synclith/server/fastify` brings all of it.
+
 - Changes that are rolled back are never announced.
 - Several server processes need no message broker. Some of them may be written in Python.
 - `sync.requireCurrent()` protects operations from outdated data.

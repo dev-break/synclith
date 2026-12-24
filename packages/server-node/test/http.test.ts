@@ -1,4 +1,5 @@
-import type { Server } from 'node:http';
+import { once } from 'node:events';
+import type { IncomingMessage, Server } from 'node:http';
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { connect } from 'node:net';
@@ -9,8 +10,9 @@ import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SynclithServer } from '../src/core.js';
 import { StaleReferenceError } from '../src/errors.js';
+import { createFastifyPlugin } from '../src/fastify.js';
 import { createFetchHandler } from '../src/fetch.js';
-import { createProtocolHandler } from '../src/http.js';
+import { Body, createProtocolHandler } from '../src/http.js';
 import { createNodeHandler } from '../src/node.js';
 import type { User } from './helpers.js';
 import { ALICE, BOB, build, wait } from './helpers.js';
@@ -85,6 +87,16 @@ const FRAMEWORKS: Record<string, Start> = {
   },
   Fastify: async (sync) => {
     const app = fastify();
+    const plugin = createFastifyPlugin(sync, {
+      authenticate: (request) => userOf(request.headers.cookie),
+      webSocket: false,
+    });
+    await app.register(plugin, { prefix: BASE });
+    open.push(() => app.close());
+    return app.listen({ port: 0, host: '127.0.0.1' });
+  },
+  'Fastify without the plugin': async (sync) => {
+    const app = fastify();
     const answer = createProtocolHandler(sync, {
       basePath: BASE,
       authenticate: (request: { headers: { cookie?: string | undefined } }) =>
@@ -144,7 +156,7 @@ const codeOf = async (response: Response) =>
   ((await response.json()) as { error: { code: string } }).error.code;
 
 describe.each(Object.entries(FRAMEWORKS))('endpoints in %s', (framework, start) => {
-  const hasOwnParser = framework.includes('NestJS') || framework === 'Fastify';
+  const hasOwnParser = framework.includes('NestJS') || framework === 'Fastify without the plugin';
 
   it('compare and deliver', async () => {
     const sync = setup();
@@ -286,7 +298,53 @@ describe.each(Object.entries(FRAMEWORKS))('endpoints in %s', (framework, start) 
   });
 });
 
+it('a body in many tiny pieces does not take more memory than it has to', () => {
+  const merge = vi.spyOn(Buffer, 'concat');
+  const pieces = new Body(undefined);
+  const text = JSON.stringify('x'.repeat(5000));
+  for (const letter of text) pieces.add(Buffer.from(letter));
+  expect(merge.mock.calls.length).toBeGreaterThan(10);
+  merge.mockRestore();
+  expect(pieces.parse()).toBe('x'.repeat(5000));
+});
+
 describe('the Node.js handler', () => {
+  it('keeps what others vary by', async () => {
+    const app = express();
+    app.use((_request, response, next) => {
+      response.setHeader('Vary', 'Origin');
+      next();
+    });
+    app.use(BASE, createNodeHandler(setup(), { authenticate }));
+    const response = await get(await listen(createServer(app)), '/datasets/countries');
+    expect(response.headers.get('vary')).toBe('Origin, Cookie, Authorization');
+  });
+
+  it('reads a body that others have paused or turned into text', async () => {
+    const sync = setup();
+    const app = express();
+    app.use((request, _response, next) => {
+      request.setEncoding('utf8').pause();
+      setTimeout(next, 5);
+    });
+    app.use(BASE, createNodeHandler(sync, { authenticate }));
+    expect((await post(await listen(createServer(app)), body(sync))).status).toBe(200);
+  });
+
+  it('joins a header that has arrived several times', async () => {
+    const sync = setup();
+    const url = new URL(await listen(createServer(createNodeHandler(sync, { authenticate }))));
+    const etag = `"${(await sync.versions(ALICE))['countries']}"`;
+    const request = httpRequest({
+      port: url.port,
+      path: '/datasets/countries',
+      headers: { ...as('alice'), 'If-None-Match': ['"other"', etag] },
+    }).end();
+    const [response] = (await once(request, 'response')) as [IncomingMessage];
+    response.resume();
+    expect(response.statusCode).toBe(304);
+  });
+
   const authenticate = (request: { headers: { cookie?: string | undefined } }) =>
     userOf(request.headers.cookie);
 

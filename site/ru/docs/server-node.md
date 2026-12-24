@@ -231,7 +231,7 @@ app.use((error: unknown, _request: Request, response: Response, next: NextFuncti
 
 ## Фреймворки {#frameworks}
 
-Сама библиотека не знает ни одного фреймворка. Со всеми её связывают три небольших адаптера.
+Сама библиотека не знает ни одного фреймворка. Со всеми её связывают небольшие адаптеры.
 
 **Express, NestJS, Connect, `node:http`:** `createNodeHandler` из `@synclith/server/node`. Если тело запроса уже прочитал
 `express.json()`, это не помешает. В NestJS вызовите `app.use('/api/synclith', handler)` в `main.ts`.
@@ -250,32 +250,63 @@ const handler = createFetchHandler(sync, {
 app.all('/api/synclith/*', (c) => handler(c.req.raw));
 ```
 
-**Fastify и всё остальное:** `createProtocolHandler` работает с обычными значениями. `authenticate` получает то, что вы передадите
-вторым аргументом:
+**Fastify:** `createFastifyPlugin` из `@synclith/server/fastify` добавляет все адреса сразу, включая WebSocket. Для WebSocket нужен
+`@fastify/websocket`, зарегистрированный раньше:
+
+```ts
+import websocket from '@fastify/websocket';
+import { createFastifyPlugin } from '@synclith/server/fastify';
+import fastify from 'fastify';
+
+const app = fastify();
+await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+await app.register(
+  createFastifyPlugin(sync, {
+    authenticate: (request) => userFromCookie(request.headers.cookie),
+  }),
+  { prefix: '/api/synclith' },
+);
+```
+
+Хуки вашего приложения выполняются до `authenticate`, поэтому с `@fastify/cookie` в нём доступны `request.cookies`. Важно знать две
+вещи:
+
+- Пока WebSocket открыт, `authenticate` вызывается снова и снова с тем запросом, который его открыл. Каждый раз ищите пользователя
+  заново. Если возвращать то, что хук сохранил однажды, например `request.user`, вышедший пользователь останется подключён.
+- Без `maxPayload` плагин `@fastify/websocket` принимает сообщения до 100 МБ, причём от кого угодно.
+
+Чтобы обойтись без WebSocket, передайте `webSocket: false` и не подключайте `@fastify/websocket`.
+
+**Всё остальное:** `createProtocolHandler` работает с обычными значениями. `authenticate` получает то, что вы передадите вторым
+аргументом:
 
 ```ts
 import { createProtocolHandler } from '@synclith/server';
-import fastify from 'fastify';
-import type { FastifyRequest } from 'fastify';
+
+interface Incoming {
+  method: string;
+  url: string;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+}
 
 const answer = createProtocolHandler(sync, {
   basePath: '/api/synclith',
-  authenticate: (request: FastifyRequest) => userFromCookie(request.headers.cookie),
+  authenticate: (request: Incoming) => userFromCookie(request.headers['cookie']),
 });
 
-const app = fastify();
-app.all('/api/synclith/*', async (request, reply) => {
+export async function handle(request: Incoming) {
   const { status, headers, body } = await answer(
     {
       method: request.method,
       path: request.url,
-      header: (name) => request.headers[name]?.toString(),
+      header: (name) => request.headers[name],
       json: () => request.body,
     },
     request,
   );
-  return reply.code(status).headers(headers).send(body);
-});
+  return { status, headers, body }; // the way your framework wants it
+}
 ```
 
 `authenticate` возвращает пользователя или `null`, если вход не выполнен. Ошибка со статусом 401 или 403 означает то же самое. Обо всех
@@ -284,7 +315,8 @@ app.all('/api/synclith/*', async (request, reply) => {
 ## WebSocket {#websockets}
 
 `attachWebSocket` принимает соединения на `<basePath>/events`. Middleware вашего фреймворка их не видит, поэтому `authenticate` должен
-обходиться заголовками запроса. Если пользователи аутентифицируются заголовком, используйте вместо него токен из первого сообщения,
+обходиться заголовками запроса. Плагину для Fastify всё это не нужно: он сам принимает соединения, хуки видят их как
+любой другой запрос, а параметры вроде `allowedOrigins` те же. Если пользователи аутентифицируются заголовком, используйте вместо него токен из первого сообщения,
 потому что браузеры не умеют задавать заголовки для WebSocket:
 
 ```ts
@@ -303,8 +335,7 @@ process.on('SIGTERM', () => {
 По умолчанию подключаться могут только страницы с того origin, на котором работает приложение. Прокси должен передавать исходный
 `Host`. [Почему](security.md#websocket)
 
-`serveWebSocket` из того же модуля принимает уже установленное соединение, например от `@fastify/websocket` или от вашего собственного
-`WebSocketServer`. Для сокетов, созданных не библиотекой `ws`, в `@synclith/server` есть `openSocketSession`.
+`serveWebSocket` из того же модуля принимает уже установленное соединение, например от вашего собственного `WebSocketServer`. Для сокетов, созданных не библиотекой `ws`, в `@synclith/server` есть `openSocketSession`.
 
 **На сервере уже есть другие WebSocket?** Тогда вместо `attachWebSocket` используйте один из этих двух способов. Node.js спрашивает о
 каждом соединении каждую библиотеку, и многие из них отвечают и на чужие адреса. Два ответа на одно соединение ломают его или завершают

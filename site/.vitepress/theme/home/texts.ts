@@ -1,13 +1,20 @@
 import type { Language } from '../../languages.js';
 import type { ListName, StepKey, TabState } from '../stage/engine.js';
 
+export type PackageKey = 'vue' | 'react' | 'typescript' | 'node' | 'python';
+
 export interface HomeTexts {
   title: string;
   lead: string;
   start: string;
   facts: string;
-  /** `uses`: what each package is for, in the order of Packages.vue. */
-  packages: { copy: string; copied: string; uses: string[] };
+  packages: {
+    label: string;
+    about: Record<PackageKey, string>;
+    guide: string;
+    copy: string;
+    copied: string;
+  };
   stage: {
     title: string;
     hint: string;
@@ -76,9 +83,17 @@ export const TEXTS: Record<Language, HomeTexts> = {
     facts:
       'Vue, React or plain TypeScript in the browser, Node.js or Python on the server. MIT license.',
     packages: {
+      label: 'Packages',
+      about: {
+        vue: 'Composables for Vue 3.3 and later.',
+        react: 'Hooks for React 18 and 19.',
+        typescript: 'The client without a framework, for any application in the browser.',
+        node: 'The server for Express, Fastify, NestJS, Hono and others.',
+        python: 'The server for FastAPI, Starlette and other ASGI applications.',
+      },
+      guide: 'Read the guide',
       copy: 'Copy “{command}”',
       copied: 'Copied',
-      uses: ['Browser', 'Vue', 'React', 'Node.js', 'Python'],
     },
     stage: {
       title: 'Change a value on the server',
@@ -218,9 +233,17 @@ export const TEXTS: Record<Language, HomeTexts> = {
     facts:
       'Vue, React или чистый TypeScript в браузере, Node.js или Python на сервере. Лицензия MIT.',
     packages: {
+      label: 'Пакеты',
+      about: {
+        vue: 'Composables для Vue 3.3 и новее.',
+        react: 'Хуки для React 18 и 19.',
+        typescript: 'Клиент без фреймворка, для любого приложения в браузере.',
+        node: 'Сервер для Express, Fastify, NestJS, Hono и других.',
+        python: 'Сервер для FastAPI, Starlette и других приложений на ASGI.',
+      },
+      guide: 'Открыть руководство',
       copy: 'Скопировать «{command}»',
       copied: 'Скопировано',
-      uses: ['Браузер', 'Vue', 'React', 'Node.js', 'Python'],
     },
     stage: {
       title: 'Измените значение на сервере',
@@ -357,9 +380,17 @@ export const TEXTS: Record<Language, HomeTexts> = {
     facts:
       'Браузерде Vue, React немесе таза TypeScript, серверде Node.js немесе Python. MIT лицензиясы.',
     packages: {
-      copy: '«{command}» көшіру',
+      label: 'Пакеттер',
+      about: {
+        vue: 'Vue 3.3 және одан жаңа нұсқаларға арналған composable функциялары.',
+        react: 'React 18 және 19 үшін хуктар.',
+        typescript: 'Фреймворксіз клиент, браузердегі кез келген қолданбаға.',
+        node: 'Express, Fastify, NestJS, Hono және басқаларға арналған сервер.',
+        python: 'FastAPI, Starlette және басқа ASGI қолданбаларына арналған сервер.',
+      },
+      guide: 'Нұсқаулықты ашу',
+      copy: '«{command}» командасын көшіру',
       copied: 'Көшірілді',
-      uses: ['Браузер', 'Vue', 'React', 'Node.js', 'Python'],
     },
     stage: {
       title: 'Сервердегі мәнді өзгертіп көріңіз',

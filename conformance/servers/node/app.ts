@@ -2,16 +2,21 @@
  * The reference application in Node.js. README.md in this folder's parent describes it.
  *
  *   DATABASE_URL=sqlite:///test.db PORT=8000 node conformance/servers/node/app.ts
+ *
+ * With FRAMEWORK=fastify, the plugin for Fastify answers instead of the handler for `node:http`.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
+import websocket from '@fastify/websocket';
 import type { Awaitable, VersionStore } from '@synclith/server';
 import { createSynclithServer, StaleReferenceError } from '@synclith/server';
+import { createFastifyPlugin } from '@synclith/server/fastify';
 import { createNodeHandler } from '@synclith/server/node';
 import { PostgresVersionStore } from '@synclith/server/postgres';
 import { SqliteVersionStore } from '@synclith/server/sqlite';
 import { attachWebSocket } from '@synclith/server/ws';
+import fastify from 'fastify';
 import pg from 'pg';
 
 interface User {
@@ -290,25 +295,43 @@ grants TEXT, active INTEGER)`,
 }
 if (Number((await run('SELECT count(*) AS n FROM facts'))[0]!['n']) === 0) await inOrder(seed(run));
 
-const endpoints = createNodeHandler(sync, { basePath: '/ref', authenticate: fromRequest });
-const server = createServer((request, response) =>
-  endpoints(request, response, (error) => {
-    if (error) {
-      console.error(error);
-      response.writeHead(500).end();
-      return;
-    }
-    handle(request, response).catch((failure: unknown) => {
-      console.error(failure);
-      response.writeHead(500).end();
-    });
-  }),
-);
+const port = Number(process.env['PORT']);
 const allowed = JSON.parse(process.env['ALLOWED_ORIGINS'] ?? 'null') as string[] | null;
-attachWebSocket(server, sync, {
-  basePath: '/ref',
-  authenticate: (request, token) => findUser(token || cookieOf(request)),
-  helloTimeoutMs: 500,
-  ...(allowed ? { allowedOrigins: allowed } : {}),
-});
-server.listen(Number(process.env['PORT']), '127.0.0.1');
+const sockets = { helloTimeoutMs: 500, ...(allowed ? { allowedOrigins: allowed } : {}) };
+
+function handleOther(request: IncomingMessage, response: ServerResponse): void {
+  handle(request, response).catch((failure: unknown) => {
+    console.error(failure);
+    response.writeHead(500).end();
+  });
+}
+
+if (process.env['FRAMEWORK'] === 'fastify') {
+  const app = fastify();
+  await app.register(websocket);
+  const plugin = createFastifyPlugin(sync, {
+    authenticate: ({ raw }, token) => (token ? findUser(token) : fromRequest(raw)),
+    ...sockets,
+  });
+  await app.register(plugin, { prefix: '/ref' });
+  await app.register(async (other) => {
+    other.removeAllContentTypeParsers();
+    other.addContentTypeParser('*', (_request, _payload, done) => done(null));
+    other.all('/*', (request, reply) => {
+      reply.hijack();
+      handleOther(request.raw, reply.raw);
+    });
+  });
+  await app.listen({ port, host: '127.0.0.1' });
+} else {
+  const endpoints = createNodeHandler(sync, { basePath: '/ref', authenticate: fromRequest });
+  const server = createServer((request, response) =>
+    endpoints(request, response, () => handleOther(request, response)),
+  );
+  attachWebSocket(server, sync, {
+    basePath: '/ref',
+    authenticate: (request, token) => findUser(token || cookieOf(request)),
+    ...sockets,
+  });
+  server.listen(port, '127.0.0.1');
+}

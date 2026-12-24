@@ -8,8 +8,8 @@
 | Vue, `packages/vue/test`             | 12    | Composables, rendering on a server, Pinia, Vuex                                      |
 | React, `packages/react/test`         | 14    | Hooks, strict mode, hydration, hidden content, Redux, Zustand                        |
 | Python, `packages/server/tests`      | 232   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes  |
-| Node.js, `packages/server-node/test` | 248   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`      |
-| Conformance, `conformance/test`      | 212   | Every server against the protocol, every client with every server, a shared database |
+| Node.js, `packages/server-node/test` | 286   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`      |
+| Conformance, `conformance/test`      | 263   | Every server against the protocol, every client with every server, a shared database |
 | Browser, `e2e`                       | 99    | Both demo applications, and the examples in all combinations, in Chromium            |
 
 How to run them is described in [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
@@ -65,9 +65,9 @@ React 18.0 and 19. Last complete run by hand on 2026-12-24, on macOS with an App
 | Suite                                                    | Result                        |
 | -------------------------------------------------------- | ----------------------------- |
 | Client, Vue and React, Node.js 24.21                     | 196, 12, 14 passed            |
-| Node.js server, SQLite and PostgreSQL 17                 | 248 passed                    |
+| Node.js server, SQLite and PostgreSQL 17                 | 286 passed                    |
 | Python server, Python 3.13, SQLite and PostgreSQL 17     | 230 passed, 2 skipped¹        |
-| Conformance, SQLite and PostgreSQL 17                    | 212 passed                    |
+| Conformance, SQLite and PostgreSQL 17                    | 263 passed                    |
 | Browser, Chromium 161                                    | 99 passed                     |
 | Accessibility (axe), all pages of both demo applications | no violations                 |
 | Docker images behind Traefik with TLS and HTTP/2         | checked by hand on 2026-12-23 |

@@ -231,7 +231,7 @@ PostgreSQL олардың бірін тоқтатар еді.
 
 ## Фреймворктер {#frameworks}
 
-Кітапхананың өзі ешқандай фреймворкті білмейді. Оны барлығымен үш шағын адаптер байланыстырады.
+Кітапхананың өзі ешқандай фреймворкті білмейді. Оны барлығымен шағын адаптерлер байланыстырады.
 
 **Express, NestJS, Connect, `node:http`:** `@synclith/server/node` модуліндегі `createNodeHandler`. Сұраныс денесін `express.json()`
 бұрын оқып қойса да, кедергі болмайды. NestJS-те `main.ts` ішінде `app.use('/api/synclith', handler)` шақырыңыз.
@@ -250,32 +250,63 @@ const handler = createFetchHandler(sync, {
 app.all('/api/synclith/*', (c) => handler(c.req.raw));
 ```
 
-**Fastify және қалғанының бәрі:** `createProtocolHandler` қарапайым мәндермен жұмыс істейді. `authenticate` екінші аргумент ретінде
-бергеніңізді алады:
+**Fastify:** `@synclith/server/fastify` модуліндегі `createFastifyPlugin` барлық мекенжайды, соның ішінде WebSocket-ті де бірден
+қосады. Ол үшін алдымен `@fastify/websocket` тіркелуі керек:
+
+```ts
+import websocket from '@fastify/websocket';
+import { createFastifyPlugin } from '@synclith/server/fastify';
+import fastify from 'fastify';
+
+const app = fastify();
+await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+await app.register(
+  createFastifyPlugin(sync, {
+    authenticate: (request) => userFromCookie(request.headers.cookie),
+  }),
+  { prefix: '/api/synclith' },
+);
+```
+
+Қолданбаңыздың хуктары `authenticate` алдында орындалады, сондықтан `@fastify/cookie` қолдансаңыз, `request.cookies` дайын тұрады.
+Екі нәрсені білген жөн:
+
+- WebSocket ашық тұрғанда `authenticate` оны ашқан сұраныспен қайта-қайта шақырылады. Пайдаланушыны әр жолы қайта іздеңіз. Хук бір
+  рет сақтаған мәнді, мысалы `request.user`, қайтарсаңыз, жүйеден шыққан пайдаланушы қосылып тұра береді.
+- `maxPayload` болмаса, `@fastify/websocket` кез келген адамнан 100 МБ-қа дейінгі хабарламаларды қабылдайды.
+
+WebSocket-сіз жұмыс істеу үшін `webSocket: false` беріп, `@fastify/websocket` плагинін қоспаңыз.
+
+**Қалғанының бәрі:** `createProtocolHandler` қарапайым мәндермен жұмыс істейді. `authenticate` екінші аргумент ретінде бергеніңізді
+алады:
 
 ```ts
 import { createProtocolHandler } from '@synclith/server';
-import fastify from 'fastify';
-import type { FastifyRequest } from 'fastify';
+
+interface Incoming {
+  method: string;
+  url: string;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+}
 
 const answer = createProtocolHandler(sync, {
   basePath: '/api/synclith',
-  authenticate: (request: FastifyRequest) => userFromCookie(request.headers.cookie),
+  authenticate: (request: Incoming) => userFromCookie(request.headers['cookie']),
 });
 
-const app = fastify();
-app.all('/api/synclith/*', async (request, reply) => {
+export async function handle(request: Incoming) {
   const { status, headers, body } = await answer(
     {
       method: request.method,
       path: request.url,
-      header: (name) => request.headers[name]?.toString(),
+      header: (name) => request.headers[name],
       json: () => request.body,
     },
     request,
   );
-  return reply.code(status).headers(headers).send(body);
-});
+  return { status, headers, body }; // the way your framework wants it
+}
 ```
 
 `authenticate` пайдаланушыны қайтарады, ал ешкім жүйеге кірмесе, `null` қайтарады. Мәртебесі 401 немесе 403 болатын қате де соны
@@ -284,7 +315,8 @@ app.all('/api/synclith/*', async (request, reply) => {
 ## WebSocket {#websockets}
 
 `attachWebSocket` қосылымдарды `<basePath>/events` мекенжайында қабылдайды. Фреймворкіңіздің middleware функциялары оларды көрмейді,
-сондықтан `authenticate` сұраныс тақырыптарымен жұмыс істеуі керек. Пайдаланушылар аутентификациядан тақырып арқылы өтсе, оның орнына
+сондықтан `authenticate` сұраныс тақырыптарымен жұмыс істеуі керек. Fastify плагиніне мұның бірі де қажет емес: ол қосылымдарды өзі
+қабылдайды, хуктар оларды кез келген басқа сұраныс сияқты көреді, ал `allowedOrigins` сияқты параметрлер сол күйінде қалады. Пайдаланушылар аутентификациядан тақырып арқылы өтсе, оның орнына
 бірінші хабарламадағы токенді қолданыңыз, өйткені браузерлер WebSocket қосылымына тақырып қоса алмайды:
 
 ```ts
@@ -303,8 +335,7 @@ process.on('SIGTERM', () => {
 Әдепкі бойынша тек қолданба жұмыс істейтін origin беттері қосыла алады. Прокси бастапқы `Host` мәнін беріп отыруы керек.
 [Неліктен](security.md#websocket)
 
-Сол модульдегі `serveWebSocket` бұрын қабылданған сокетті, мысалы `@fastify/websocket` немесе өзіңіздің `WebSocketServer` бергенін
-алады. `ws` жасамаған сокеттер үшін `@synclith/server` ішінде `openSocketSession` бар.
+Сол модульдегі `serveWebSocket` бұрын қабылданған сокетті, мысалы өзіңіздің `WebSocketServer` бергенін алады. `ws` жасамаған сокеттер үшін `@synclith/server` ішінде `openSocketSession` бар.
 
 **Серверде басқа WebSocket бұрыннан бар ма?** Онда `attachWebSocket` орнына осы екеуінің бірін қолданыңыз. Node.js әр қосылым туралы
 әр кітапханадан сұрайды, ал олардың көбі өздеріне тиесілі емес мекенжайларға да жауап береді. Бір қосылымға берілген екі жауап оны бұзады

@@ -1,3 +1,5 @@
+import type { IncomingHttpHeaders } from 'node:http';
+import type { Readable } from 'node:stream';
 import type { SynclithServer } from './core.js';
 import { PROTOCOL_VERSION } from './core.js';
 import { ProtocolError } from './errors.js';
@@ -5,6 +7,7 @@ import { isNobody } from './hub.js';
 import type { Awaitable } from './store.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
+const MAX_CHUNKS = 256;
 
 /** What the endpoints need from a request, whatever framework it comes from. */
 export interface ProtocolRequest {
@@ -41,27 +44,23 @@ export interface ProtocolHandlerOptions<P, R> {
  * The HTTP part of the protocol, independent of any framework. `R` is the framework's own
  * request, which is passed on to `authenticate`.
  *
- * `createNodeHandler` and `createFetchHandler` are built on it. Use it directly to connect a
- * framework that neither of them fits:
+ * `createNodeHandler`, `createFetchHandler` and `createFastifyPlugin` are built on it. Use it
+ * directly to connect a framework that none of them fits:
  *
  * ```ts
  * const answer = createProtocolHandler(sync, {
  *   basePath: '/api/synclith',
- *   authenticate: (request) => request.user,
+ *   authenticate: (request) => userFromCookie(request.headers.cookie),
  * });
- *
- * fastify.all('/api/synclith/*', async (request, reply) => {
- *   const { status, headers, body } = await answer(
- *     {
- *       method: request.method,
- *       path: request.url,
- *       header: (name) => request.headers[name],
- *       json: () => request.body,
- *     },
- *     request,
- *   );
- *   return reply.code(status).headers(headers).send(body);
- * });
+ * const { status, headers, body } = await answer(
+ *   {
+ *     method: request.method,
+ *     path: request.url,
+ *     header: (name) => request.headers[name],
+ *     json: () => request.body,
+ *   },
+ *   request,
+ * );
  * ```
  *
  * It always answers. Unexpected errors are reported to `onError`, and the client learns nothing
@@ -191,9 +190,15 @@ export async function identified<P>(
   }
 }
 
+/** A header as `node:http` has it, which may have arrived several times. */
+export function headerOf(headers: IncomingHttpHeaders, name: string): string | undefined {
+  const value = headers[name];
+  return Array.isArray(value) ? value.join(', ') : value;
+}
+
 /** Collects a body, up to the limit of the protocol. */
 export class Body {
-  readonly #chunks: Uint8Array[] = [];
+  #chunks: Uint8Array[] = [];
   #size = 0;
 
   constructor(contentLength: string | null | undefined) {
@@ -204,6 +209,8 @@ export class Body {
     this.#size += chunk.byteLength;
     this.#check(this.#size);
     this.#chunks.push(chunk);
+    // Every chunk takes a hundred bytes and more, also if it brings only one.
+    if (this.#chunks.length === MAX_CHUNKS) this.#chunks = [Buffer.concat(this.#chunks)];
   }
 
   parse(): unknown {
@@ -214,6 +221,57 @@ export class Body {
     if (size <= MAX_BODY_BYTES) return;
     throw new ProtocolError('payload_too_large', 'Request body is too large.', 413);
   }
+}
+
+/**
+ * Reads a body from a stream. Not with `for await`: leaving the loop early would destroy the
+ * connection, and the client would never learn what was wrong.
+ */
+export function readJson(stream: Readable, contentLength: string | undefined): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const refuse = (error: unknown) => {
+      // What still arrives is thrown away.
+      stream.off('data', add).resume();
+      reject(error);
+    };
+    let body: Body;
+    const add = (chunk: Buffer | string) => {
+      try {
+        body.add(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+      } catch (error) {
+        refuse(error);
+      }
+    };
+    // The answer to this is rarely sent, because there is nobody left to send it to.
+    const gone = () => reject(new ProtocolError('bad_request', 'The body could not be read.'));
+    stream.once('error', gone);
+    stream.once('close', gone);
+    // It has said so already, and will not repeat it.
+    if (stream.destroyed) return gone();
+    try {
+      body = new Body(contentLength);
+    } catch (error) {
+      return refuse(error);
+    }
+    stream.once('end', () => {
+      try {
+        resolve(body.parse());
+      } catch (error) {
+        reject(error);
+      }
+    });
+    // Somebody may have paused it, and then listening is not enough.
+    stream.on('data', add).resume();
+  });
+}
+
+/** Keeps what the answer depends on already, for example because of a middleware for CORS. */
+export function keepVary(
+  headers: Readonly<Record<string, string>>,
+  existing: unknown,
+): Readonly<Record<string, string>> {
+  const own = headers['Vary'];
+  return own && existing ? { ...headers, Vary: `${String(existing)}, ${own}` } : headers;
 }
 
 export function parseJson(body: Uint8Array | string): unknown {
