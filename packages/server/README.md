@@ -7,7 +7,9 @@ This is the package for the server. It gives every dataset a version, tells brow
 notifies them about committed changes.
 
 The core needs only the standard library. Modules for SQLAlchemy, Starlette and FastAPI are included. In the browser, use
-the [npm package](https://www.npmjs.com/package/synclith) or anything else that speaks the
+the npm packages [`synclith`](https://www.npmjs.com/package/synclith),
+[`@synclith/vue`](https://www.npmjs.com/package/@synclith/vue) or
+[`@synclith/react`](https://www.npmjs.com/package/@synclith/react), or anything else that speaks the
 [protocol](https://github.com/dev-break/synclith/blob/main/docs/protocol.md).
 
 ```bash

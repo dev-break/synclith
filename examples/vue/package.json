@@ -1,0 +1,18 @@
+{
+  "name": "@synclith-examples/vue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vue application with reference data from Synclith.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@synclith/vue": "*",
+    "synclith": "*",
+    "vue": "^3.5.48"
+  }
+}

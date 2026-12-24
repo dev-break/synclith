@@ -1,0 +1,102 @@
+{
+  "name": "@synclith/server",
+  "version": "1.1.0",
+  "description": "Reference data, always in sync. Versioning, freshness checks and push notifications for reference data in Node.js web applications.",
+  "keywords": [
+    "synclith",
+    "reference-data",
+    "cache",
+    "synchronization",
+    "websocket",
+    "express",
+    "fastify",
+    "nestjs",
+    "hono",
+    "postgresql",
+    "sqlite"
+  ],
+  "license": "MIT",
+  "author": "DevBreak",
+  "homepage": "https://synclith.devbreak.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dev-break/synclith.git",
+    "directory": "packages/server-node"
+  },
+  "bugs": "https://github.com/dev-break/synclith/issues",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./fetch": {
+      "types": "./dist/fetch.d.ts",
+      "default": "./dist/fetch.js"
+    },
+    "./ws": {
+      "types": "./dist/ws.d.ts",
+      "default": "./dist/ws.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
+    },
+    "./sqlite": {
+      "types": "./dist/sqlite.d.ts",
+      "default": "./dist/sqlite.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check:package": "publint --strict && attw --pack . --profile esm-only"
+  },
+  "peerDependencies": {
+    "@types/node": "*",
+    "ws": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    },
+    "ws": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@types/express": "^5.0.6",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "fast-check": "^5.0.1",
+    "fastify": "^5.12.10",
+    "@fastify/websocket": "^11.3.8",
+    "hono": "^5.0.5",
+    "pg": "^8.23.1",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}

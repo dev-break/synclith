@@ -6,13 +6,22 @@ FROM node:26-alpine AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/client/package.json packages/client/
+COPY packages/vue/package.json packages/vue/
 COPY apps/shared/ui/package.json apps/shared/ui/
 COPY apps/optimized/web/package.json apps/optimized/web/
 # npm needs every workspace of the lockfile to exist.
 COPY apps/baseline/web/package.json apps/baseline/web/
+COPY packages/react/package.json packages/react/
+COPY packages/server-node/package.json packages/server-node/
+COPY conformance/package.json conformance/
+COPY examples/vue/package.json examples/vue/
+COPY examples/react/package.json examples/react/
+COPY examples/node/package.json examples/node/
 RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY packages/tsconfig.base.json packages/
 COPY packages/client packages/client
-RUN npm run build -w synclith
+COPY packages/vue packages/vue
+RUN npm run build -w synclith && npm run build -w @synclith/vue
 COPY apps/shared apps/shared
 COPY apps/optimized/web apps/optimized/web
 RUN npm run build -w @halden/optimized-web

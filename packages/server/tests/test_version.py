@@ -7,12 +7,18 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from synclith import Version
+from synclith import Synclith, Version
 
+PROTOCOL = Path(__file__).parents[3] / "protocol"
 VECTORS = json.loads(
-    (Path(__file__).parents[3] / "protocol" / "version-vectors.json").read_text()
-    if (Path(__file__).parents[3] / "protocol").exists()
+    (PROTOCOL / "version-vectors.json").read_text()
+    if PROTOCOL.exists()
     else '{"valid":[],"invalid":[],"relations":[]}'
+)
+DIGESTS = json.loads(
+    (PROTOCOL / "digest-vectors.json").read_text()
+    if PROTOCOL.exists()
+    else '{"contexts":[],"scopes":[],"sets":[]}'
 )
 
 
@@ -36,6 +42,32 @@ def test_orders_only_comparable_stamps(vector: dict) -> None:
     assert a is not None
     assert b is not None
     assert a.relation_to(b) == vector["relation"]
+
+
+def server(vector: dict) -> Synclith[None]:
+    return Synclith(identify=lambda _user: vector["identity"], secret=vector["secret"])
+
+
+@pytest.mark.parametrize("vector", DIGESTS["contexts"], ids=lambda v: repr(v["identity"]))
+def test_context_keys_are_the_same_in_every_language(vector: dict) -> None:
+    assert server(vector).context_key(None) == vector["key"]
+
+
+@pytest.mark.parametrize(
+    "vector", [*DIGESTS["scopes"], *DIGESTS["sets"]], ids=lambda v: v["digest"]
+)
+async def test_scopes_are_the_same_in_every_language(vector: dict) -> None:
+    scope = set(vector["members"]) if "members" in vector else vector["scope"]
+    sync = server({**vector, "identity": "somebody"})
+    sync.register(
+        vector["dataset"],
+        lambda view: None,
+        partition=None if vector["partition"] is None else lambda _user: vector["partition"],
+        scope=lambda _user: scope,
+    )
+    version = Version.parse((await sync.versions(None))[vector["dataset"]])
+    assert version is not None
+    assert version.scope == vector["digest"]
 
 
 stamps = st.builds(

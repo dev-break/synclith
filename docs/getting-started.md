@@ -3,6 +3,10 @@
 This guide adds Synclith to a FastAPI application with SQLAlchemy and a Vue frontend. It takes one file
 on each side.
 
+Every client works with every server. With React, only the [part about using the data](#with-react) differs. With Node.js,
+follow the [guide for it](server-node.md) instead of the first section. The
+[examples](../examples/README.md) show the same application in all four combinations.
+
 ## Server
 
 ```bash
@@ -93,13 +97,13 @@ curl --cookie "session=…" http://localhost:8000/api/synclith/manifest
 ## Client
 
 ```bash
-npm install synclith
+npm install synclith @synclith/vue
 ```
 
 ```ts
 // reference.ts
+import { createComposables } from '@synclith/vue';
 import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
 
 interface ReferenceData {
   countries: { code: string; name: string }[];
@@ -169,6 +173,35 @@ const { data: countries, isReady, error } = useDataset('countries', []);
 
 That is all. The component updates when somebody changes a country.
 
+### With React
+
+Install `@synclith/react` instead of `@synclith/vue`. In `reference.ts`, replace the import of `createComposables` and the last
+line. Everything else stays:
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset, useSyncStatus } = createHooks(reference);
+```
+
+```tsx
+import { useDataset } from './reference';
+
+export function CountrySelect() {
+  const { data: countries, isReady, error } = useDataset('countries', []);
+  if (error && !isReady) return <p>Countries could not be loaded.</p>;
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code} value={code}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+```
+
 ## Protect what must not go wrong
 
 Send the versions along with operations that depend on reference data:
@@ -207,5 +240,5 @@ def create_invoice(body: InvoiceIn, user: User = Depends(require_user)):
 3. Stop the server while the page is open. The countries stay on screen. Start it again and change one: the page shows it
    without a reload.
 
-Next: the [client guide](client.md), the [server guide](server.md), or the
+Next: the [client guide](client.md), the server guide for [Python](server.md) or [Node.js](server-node.md), or the
 [plan for an existing application](integration.md).

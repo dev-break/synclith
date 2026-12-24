@@ -6,8 +6,12 @@ data that almost every screen needs and that rarely changes.
 This is the package for the browser. It keeps the data in IndexedDB, shows it at once, checks with one small request whether it
 is still current, and updates it when somebody changes it.
 
-No dependencies. Works without a framework, with composables for Vue 3 and bindings for existing Pinia and Vuex stores.
-It needs the [Python package](https://pypi.org/project/synclith/) or another server that speaks the
+No dependencies, and no framework needed. It fills existing Pinia, Vuex, Redux and Zustand stores. For components, add
+[`@synclith/vue`](https://www.npmjs.com/package/@synclith/vue) or
+[`@synclith/react`](https://www.npmjs.com/package/@synclith/react).
+
+On the server, use the package for [Python](https://pypi.org/project/synclith/), the one for
+[Node.js](https://www.npmjs.com/package/@synclith/server), or anything else that speaks the
 [protocol](https://github.com/dev-break/synclith/blob/main/docs/protocol.md).
 
 ```bash
@@ -15,8 +19,7 @@ npm install synclith
 ```
 
 ```ts
-import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
+import { bindDatasets, createSynclith } from 'synclith';
 
 interface ReferenceData {
   countries: { code: string; name: string }[];
@@ -31,13 +34,14 @@ export const reference = createSynclith<ReferenceData>({
   },
 });
 
-export const { useDataset } = createComposables(reference);
-
 // After sign-in, with the context key from your server
 await reference.activate(contextKey);
+const countries = await reference.load('countries');
 
-// In a component
-const { data: countries, isReady } = useDataset('countries', []);
+// Or keep a store up to date
+bindDatasets(reference, {
+  countries: (data) => store.commit('reference/SET_COUNTRIES', data ?? []),
+});
 ```
 
 - [Website and live demonstration](https://synclith.devbreak.dev)

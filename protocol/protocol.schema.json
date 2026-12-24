@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synclith.devbreak.dev/protocol/1/protocol.schema.json",
+  "title": "Synclith protocol, version 1",
+  "description": "Everything that goes over the wire. docs/protocol.md explains what it means. Receivers ignore properties they do not know.",
+  "$defs": {
+    "version": {
+      "description": "<epoch>.<schema>.<scope>.<revision>",
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,32}\\.[0-9]{1,9}\\.[a-f0-9]{1,64}\\.[0-9]{1,15}$"
+    },
+    "versions": {
+      "description": "Dataset names and their current versions.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/version" }
+    },
+    "context": {
+      "description": "Identifies the user without revealing who it is.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "names": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "syncRequest": {
+      "description": "Body of POST /sync.",
+      "type": "object",
+      "required": ["protocol", "context", "known"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "context": { "type": "string" },
+        "known": {
+          "description": "Version of each copy the client has. null, or anything that is not a version, means none.",
+          "type": "object",
+          "maxProperties": 500,
+          "additionalProperties": { "type": ["string", "null"] }
+        },
+        "data": {
+          "description": "false asks for a comparison without data.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "syncResponse": {
+      "description": "Answer to POST /sync. Every requested dataset is in exactly one group.",
+      "type": "object",
+      "required": ["protocol", "current", "changed", "ahead", "unavailable", "failed"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "current": { "$ref": "#/$defs/names" },
+        "changed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["version"],
+            "properties": {
+              "version": { "$ref": "#/$defs/version" },
+              "data": { "description": "Missing only if the request said so." }
+            }
+          }
+        },
+        "ahead": { "$ref": "#/$defs/names" },
+        "unavailable": { "$ref": "#/$defs/names" },
+        "failed": { "$ref": "#/$defs/names" }
+      }
+    },
+    "manifest": {
+      "description": "Answer to GET /manifest.",
+      "type": "object",
+      "required": ["protocol", "context", "versions"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "context": { "$ref": "#/$defs/context" },
+        "versions": { "$ref": "#/$defs/versions" }
+      }
+    },
+    "hello": {
+      "description": "First and only message of the client on the WebSocket.",
+      "type": "object",
+      "required": ["type", "protocol", "context"],
+      "properties": {
+        "type": { "const": "hello" },
+        "protocol": { "const": 1 },
+        "context": { "type": "string" },
+        "token": { "type": ["string", "null"] }
+      }
+    },
+    "serverMessage": {
+      "description": "Messages of the server on the WebSocket.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "protocol", "heartbeat", "versions"],
+          "properties": {
+            "type": { "enum": ["ready", "manifest"] },
+            "protocol": { "const": 1 },
+            "heartbeat": {
+              "description": "Something arrives at least every this many seconds.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "versions": { "$ref": "#/$defs/versions" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "versions"],
+          "properties": {
+            "type": { "const": "changed" },
+            "versions": { "$ref": "#/$defs/versions" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "ping" } }
+        }
+      ]
+    },
+    "error": {
+      "description": "Body of every answer that is not a success.",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" }
+          }
+        }
+      }
+    },
+    "staleReference": {
+      "description": "Body with which the application refuses an operation that relied on outdated data.",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message", "datasets"],
+          "properties": {
+            "code": { "const": "stale_reference" },
+            "message": { "type": "string" },
+            "datasets": {
+              "description": "Current version of each outdated dataset, null if the user has lost access to it.",
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "oneOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

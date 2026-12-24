@@ -19,6 +19,25 @@ const serve = (name: 'baseline' | 'optimized', port: number) => ({
   },
 });
 
+/** Every example of a frontend with every example of a server. */
+const combinations = (['vue', 'react'] as const).flatMap((web, index) => [
+  { name: `${web}-python`, web, server: 'python', port: 8211 + 2 * index },
+  { name: `${web}-node`, web, server: 'node', port: 8212 + 2 * index },
+]);
+const serveExample = ({ name, web, server, port }: (typeof combinations)[number]) => ({
+  command:
+    server === 'python'
+      ? `"${python}" -m uvicorn --app-dir examples/python server:app --port ${port} --log-level warning`
+      : `"${process.execPath}" examples/node/server.ts`,
+  cwd: root,
+  url: `http://127.0.0.1:${port}/`,
+  env: {
+    PORT: String(port),
+    DATABASE_PATH: join(data, `${name}.db`),
+    STATIC_DIR: join(root, `examples/${web}/dist`),
+  },
+});
+
 export default defineConfig({
   testDir: '.',
   outputDir: '../test-results',
@@ -35,13 +54,18 @@ export default defineConfig({
     {
       name: 'baseline',
       use: { baseURL: 'http://127.0.0.1:8201' },
-      testIgnore: /optimized\.spec\.ts$/,
+      testIgnore: /(optimized|examples)\.spec\.ts$/,
     },
     {
       name: 'optimized',
       use: { baseURL: 'http://127.0.0.1:8202' },
-      testIgnore: /baseline\.spec\.ts$/,
+      testIgnore: /(baseline|examples)\.spec\.ts$/,
     },
+    ...combinations.map(({ name, port }) => ({
+      name,
+      use: { baseURL: `http://127.0.0.1:${port}` },
+      testMatch: /examples\.spec\.ts$/,
+    })),
   ],
-  webServer: [serve('baseline', 8201), serve('optimized', 8202)],
+  webServer: [serve('baseline', 8201), serve('optimized', 8202), ...combinations.map(serveExample)],
 });

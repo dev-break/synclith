@@ -1,5 +1,7 @@
 # Руководство по серверу {#server-guide}
 
+Здесь описана библиотека для Python. Для Node.js есть [отдельное руководство](server-node.md).
+
 - [Справочники](#datasets)
 - [Хранилища версий](#version-stores)
 - [Как обнаруживаются изменения](#detecting-changes)
@@ -188,9 +190,19 @@ async def websocket(socket: WebSocket):
     async def user_again() -> User | None:
         return await authenticate(socket)
 
-    async with sync.connect(user, send, reauthenticate=user_again):
-        async for message in socket.iter_json():
-            ...  # your messages, as before
+    async with sync.connect(user, send, reauthenticate=user_again) as connection:
+
+        async def close_socket() -> None:
+            # Without notifications, the client must not believe that it is connected.
+            await connection.closed.wait()
+            await socket.close(4401 if connection.revoked else 1011)
+
+        closing = asyncio.create_task(close_socket())
+        try:
+            async for message in socket.iter_json():
+                ...  # your messages, as before
+        finally:
+            closing.cancel()
 ```
 
 `sync.connect()` сразу отправляет `ready`, а затем только изменения. Вторая половина описана в

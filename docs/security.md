@@ -79,7 +79,7 @@ dataset to that user.
 
 Browsers do not apply CORS to WebSockets. Unless a cookie is marked `SameSite=Lax` or `Strict`, they also send it along,
 whichever page opens the connection. Without a check, any page your user visits could then connect in their name. `create_app()` accepts connections only
-from the origin that serves the application, or from `allowed_origins`.
+from the origin that serves the application, or from `allowed_origins`. `attachWebSocket()` in Node.js does the same, with `allowedOrigins`.
 
 This compares the `Origin` and `Host` headers. A reverse proxy has to pass the original `Host` on, which is
 the default in Traefik and Caddy. In nginx it takes `proxy_set_header Host $host;`. Otherwise, set

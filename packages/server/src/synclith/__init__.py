@@ -13,7 +13,7 @@ from .metrics import Metrics
 from .store import MemoryVersionStore, Snapshot, VersionStore
 from .version import Version
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 __all__ = [
     "PROTOCOL_VERSION",

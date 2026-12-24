@@ -94,6 +94,16 @@ def test_bad_bodies(client: TestClient) -> None:
     assert client.post("/ref/sync", content=b" " * 70_000).status_code == 413
     # The parser gives up on deep nesting with a RecursionError instead of a ValueError.
     assert client.post("/ref/sync", content=b"[" * 30_000).status_code == 400
+    assert client.post("/ref/sync", content=b'{"known": NaN}').status_code == 400
+
+
+def test_half_of_a_surrogate_pair_is_an_unknown_dataset(
+    client: TestClient, sync: Synclith[User]
+) -> None:
+    text = json.dumps(body(sync, known={"\ud800": None}))
+    response = client.post("/ref/sync", content=text.encode())
+    assert response.status_code == 200
+    assert json.loads(response.content)["unavailable"] == ["\ud800"]
 
 
 async def test_client_that_disconnects_while_sending_is_not_an_error(

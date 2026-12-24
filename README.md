@@ -15,7 +15,10 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/synclith"><img src="https://img.shields.io/npm/v/synclith?logo=npm&label=npm&color=1b4be6" alt="synclith on npm" /></a>
+  <a href="https://www.npmjs.com/package/synclith"><img src="https://img.shields.io/npm/v/synclith?logo=npm&label=synclith&color=1b4be6" alt="synclith on npm" /></a>
+  <a href="https://www.npmjs.com/package/@synclith/vue"><img src="https://img.shields.io/npm/v/%40synclith%2Fvue?logo=npm&label=vue&color=1b4be6" alt="@synclith/vue on npm" /></a>
+  <a href="https://www.npmjs.com/package/@synclith/react"><img src="https://img.shields.io/npm/v/%40synclith%2Freact?logo=npm&label=react&color=1b4be6" alt="@synclith/react on npm" /></a>
+  <a href="https://www.npmjs.com/package/@synclith/server"><img src="https://img.shields.io/npm/v/%40synclith%2Fserver?logo=npm&label=server&color=1b4be6" alt="@synclith/server on npm" /></a>
   <a href="https://pypi.org/project/synclith/"><img src="https://img.shields.io/pypi/v/synclith?logo=pypi&logoColor=white&label=PyPI&color=1b4be6" alt="synclith on PyPI" /></a>
 </p>
 
@@ -28,11 +31,16 @@ waits, and the server repeats the same work. With Synclith, it is shown at once 
 request asks whether it is still current, and only what has changed is downloaded. When somebody changes something later,
 open pages update by themselves.
 
-There are two packages, both called `synclith`:
+Take one package for the browser and one for the server. Every combination works, because all of them speak the same
+[documented protocol](docs/protocol.md) and pass the same [tests](conformance/README.md).
 
-- **For the browser**, in TypeScript and without dependencies. It includes composables for Vue 3 and fills existing Pinia and Vuex
-  stores.
-- **For the server**, in Python, with modules for SQLAlchemy, Starlette and FastAPI.
+| Package                                                              | For                                                                                            |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [`synclith`](https://www.npmjs.com/package/synclith)                 | The browser, with any framework or none. Fills existing Pinia, Vuex, Redux and Zustand stores. |
+| [`@synclith/vue`](https://www.npmjs.com/package/@synclith/vue)       | Composables for Vue 3                                                                          |
+| [`@synclith/react`](https://www.npmjs.com/package/@synclith/react)   | Hooks for React 18 and 19                                                                      |
+| [`@synclith/server`](https://www.npmjs.com/package/@synclith/server) | Servers in Node.js: Express, Fastify, NestJS, Hono and others, with PostgreSQL or SQLite       |
+| [`synclith` on PyPI](https://pypi.org/project/synclith/)             | Servers in Python: FastAPI and Starlette, with SQLAlchemy                                      |
 
 ## What it does
 
@@ -71,7 +79,7 @@ hardly any. [All results, the method, and how to repeat it](docs/benchmarks.md)
 
 ## Quick start
 
-### Server
+### Server in Python
 
 ```bash
 pip install "synclith[fastapi,sqlalchemy]"
@@ -99,15 +107,47 @@ track(sync, SessionLocal, {Country: "countries"})
 app.mount("/api/synclith", create_app(sync, authenticate=current_user))
 ```
 
-### Client
+### Server in Node.js
 
 ```bash
-npm install synclith
+npm install @synclith/server ws pg
+```
+
+```js
+import { createSynclithServer } from '@synclith/server';
+import { createNodeHandler } from '@synclith/server/node';
+import { PostgresVersionStore } from '@synclith/server/postgres';
+import { attachWebSocket } from '@synclith/server/ws';
+
+const store = new PostgresVersionStore(pool);
+await store.createTables();
+const sync = createSynclithServer({
+  store,
+  identify: (user) => `${user.orgId}:${user.id}`,
+  secret,
+});
+
+sync.dataset('countries', async () => (await pool.query('SELECT code, name FROM countries')).rows);
+
+app.use('/api/synclith', createNodeHandler(sync, { authenticate }));
+attachWebSocket(server, sync, { basePath: '/api/synclith', authenticate });
+
+// Data and version are committed together, and announced right afterwards.
+await sync.transaction(async (tx) => {
+  await tx.query('UPDATE countries SET name = $1 WHERE code = $2', [name, code]);
+  await sync.bump('countries', { tx });
+});
+```
+
+### Client with Vue
+
+```bash
+npm install synclith @synclith/vue
 ```
 
 ```ts
+import { createComposables } from '@synclith/vue';
 import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
 
 interface ReferenceData {
   countries: { code: string; name: string }[];
@@ -140,6 +180,35 @@ const { data: countries, isReady } = useDataset('countries', []);
 </template>
 ```
 
+### Client with React
+
+```bash
+npm install synclith @synclith/react
+```
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset } = createHooks(reference); // the same client as above
+```
+
+```tsx
+import { useDataset } from './reference';
+
+export function CountrySelect() {
+  const { data: countries, isReady } = useDataset('countries', []);
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code}>{name}</option>
+      ))}
+    </select>
+  );
+}
+```
+
+### Existing stores
+
 Your application already has a store? Keep it. This fills it from Synclith, and no component has to change:
 
 ```ts
@@ -149,7 +218,8 @@ bindDatasets(reference, {
 ```
 
 The [getting started guide](docs/getting-started.md) covers sign-out, permissions and critical operations. For an
-application that already exists, there is a [plan for adopting Synclith gradually](docs/integration.md).
+application that already exists, there is a [plan for adopting Synclith gradually](docs/integration.md). The
+[examples](examples/README.md) show one application with Vue and React, and with Express and FastAPI.
 
 ## How it works
 
@@ -215,7 +285,7 @@ also be [deployed with Coolify](docs/demos.md#coolify) as separate applications.
 ## Limitations
 
 - Datasets are transferred as a whole. Thousands of rows are fine, tens of thousands are not.
-- The bundled version store supports PostgreSQL and SQLite through SQLAlchemy.
+- The bundled version stores support PostgreSQL and SQLite, in Python through SQLAlchemy.
 - Tested with two server processes sharing a database, not with large clusters.
 - Browser tests run in Chromium only.
 - IndexedDB is not a safe place for secrets. [What that means](docs/security.md#the-limits-of-browser-storage)

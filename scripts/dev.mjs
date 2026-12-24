@@ -36,15 +36,10 @@ const children = [
   start('npm', ['run', 'dev', '-w', `@halden/${name}-web`]),
 ];
 if (name === 'optimized') {
-  children.push(
-    start('npx', [
-      'tsc',
-      '-p',
-      'packages/client/tsconfig.build.json',
-      '--watch',
-      '--preserveWatchOutput',
-    ]),
-  );
+  for (const library of ['client', 'vue']) {
+    const project = `packages/${library}/tsconfig.build.json`;
+    children.push(start('npx', ['tsc', '-p', project, '--watch', '--preserveWatchOutput']));
+  }
 }
 
 const stop = () => children.forEach((child) => child.kill());

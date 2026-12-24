@@ -5,3 +5,5 @@ extend = "packages/server/pyproject.toml"
 "apps/**" = ["S101", "S608"]
 "apps/shared/backend/halden/seed/__init__.py" = ["E501", "S101"]
 "benchmarks/**" = ["S"]
+"conformance/**" = ["S"]
+"examples/**" = ["S"]

@@ -1,0 +1,27 @@
+{
+  "name": "@synclith/conformance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Checks that every client and every server of Synclith speaks the same protocol.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@synclith/react": "*",
+    "@synclith/server": "*",
+    "@synclith/vue": "*",
+    "ajv": "^8.20.0",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^21.0.4",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "synclith": "*",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48",
+    "ws": "^8.23.4"
+  }
+}

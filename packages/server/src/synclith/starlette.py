@@ -101,7 +101,7 @@ def create_app(
             # Normal: the tab was closed or the user signed out. Nobody reads the answer.
             return Response(status_code=400)
         try:
-            payload = json.loads(body)
+            payload = _loads(body)
         except (ValueError, RecursionError) as error:
             # RecursionError: a body of nothing but opening brackets is valid JSON so far,
             # and the parser gives up on it differently.
@@ -240,11 +240,20 @@ def _origin_allowed(socket: WebSocket, allowed: Collection[str] | None) -> bool:
     return bool(host) and host == socket.headers.get("host", "").lower()
 
 
+def _loads(text: str | bytes) -> Any:
+    """Parse JSON, without the ``NaN`` and ``Infinity`` that only Python considers part of it."""
+
+    def refuse(constant: str) -> None:
+        raise ValueError(f"{constant} is not JSON")
+
+    return json.loads(text, parse_constant=refuse)
+
+
 async def _receive_hello(socket: WebSocket, timeout: float) -> dict[str, Any]:  # noqa: ASYNC109
     try:
         async with asyncio.timeout(timeout):
             text = await socket.receive_text()
-        hello = json.loads(text) if len(text) <= MAX_HELLO_CHARS else None
+        hello = _loads(text) if len(text) <= MAX_HELLO_CHARS else None
     except (TimeoutError, ValueError, KeyError, RecursionError) as error:
         raise ProtocolError("bad_request", "Expected a hello message") from error
     if not isinstance(hello, dict) or hello.get("type") != "hello":

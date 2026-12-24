@@ -78,6 +78,18 @@ export interface SyncStatus {
   readonly lastError: SynclithError | null;
 }
 
+/** Before anybody has signed in. `storage` is what a server has, which renders this. */
+export const INITIAL_STATUS: SyncStatus = {
+  context: null,
+  connection: 'off',
+  syncing: false,
+  ready: false,
+  confirmed: false,
+  storage: 'memory',
+  suspended: false,
+  lastError: null,
+};
+
 type Name<D> = Extract<keyof D, string>;
 
 /** Why and how a dataset has to be synchronized. Several requests merge into one. */
@@ -655,7 +667,7 @@ export class SynclithClient<D extends object = Record<string, unknown>> {
       [...this.#slots.values()].filter((slot) => slot.tracked);
     await session.hydrated;
     this.#assertCurrent(session);
-    if (session.suspended) throw new SynclithError('unauthorized', 'The session has ended');
+    if (session.suspended) throw sessionEnded();
     const now = Date.now();
     for (const slot of slots) {
       slot.tracked = true;
@@ -669,7 +681,7 @@ export class SynclithClient<D extends object = Record<string, unknown>> {
   /** Waits for the synchronization of one dataset, starting it only if necessary. */
   #join(session: Session, slot: Slot): Promise<void> {
     if (session.suspended) {
-      return Promise.reject(new SynclithError('unauthorized', 'The session has ended'));
+      return Promise.reject(sessionEnded());
     }
     slot.tracked = true;
     if (session.flight?.names.has(slot.name)) {
@@ -703,6 +715,8 @@ export class SynclithClient<D extends object = Record<string, unknown>> {
     slot.tracked = true;
     const session = this.#session;
     if (session) {
+      // Nothing is requested any more, so without an error it would seem to load forever.
+      if (session.suspended) slot.error ??= sessionEnded();
       this.#publish(slot);
       if (this.#session !== session || !session.isHydrated) return;
       void this.#lookUp(session, slot);
@@ -1018,6 +1032,8 @@ export class SynclithClient<D extends object = Record<string, unknown>> {
     for (const slot of this.#slots.values()) {
       if (slot.tracked && !slot.unavailable) slot.error ??= error;
     }
+    // Without a connection, confirmations lapse. Nothing is going to renew them.
+    this.#armExpiry(session);
     this.#publishAll();
     this.#emit({ type: 'unauthorized' });
   }
@@ -1323,7 +1339,7 @@ export class SynclithClient<D extends object = Record<string, unknown>> {
   /** Confirmations lapse without any event, so somebody has to look at the clock. */
   #armExpiry(session: Session): void {
     clearTimeout(session.expiryTimer);
-    if (session.connection === 'connected' || !this.#isActive(session)) return;
+    if (session.connection === 'connected' || this.#session !== session) return;
     const now = Date.now();
     const deadlines = [...this.#slots.values()]
       .filter((slot) => slot.entry && this.#isConfirmed(slot))
@@ -1467,6 +1483,8 @@ export class SynclithClient<D extends object = Record<string, unknown>> {
   }
 }
 
+const sessionEnded = () => new SynclithError('unauthorized', 'The session has ended');
+
 function newCheck(reason: SyncReason): Demand {
   return { check: Date.now(), target: null, force: false, reasons: new Set([reason]) };
 }
@@ -1491,6 +1509,8 @@ function notify<T>(
 ): void {
   for (const listener of [...listeners]) {
     if (!isLatest()) return;
+    // An earlier listener may have removed this one.
+    if (!listeners.has(listener)) continue;
     try {
       listener(value);
     } catch (error) {

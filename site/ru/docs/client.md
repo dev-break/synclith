@@ -6,6 +6,9 @@
 - [Методы](#methods)
 - [Vue](#vue)
 - [Pinia и Vuex](#pinia-and-vuex)
+- [React](#react)
+- [Redux и Zustand](#redux-and-zustand)
+- [Другие фреймворки](#other-frameworks)
 - [Аутентификация](#authentication)
 - [Если WebSocket у вас уже есть](#using-a-websocket-you-already-have)
 - [Как показать состояние синхронизации](#showing-the-state-of-synchronization)
@@ -100,7 +103,13 @@ createSynclith<ReferenceData>({ baseUrl: '/api/synclith', datasets: { countries:
 
 ## Vue {#vue}
 
+```bash
+npm install synclith @synclith/vue
+```
+
 ```ts
+import { createComposables } from '@synclith/vue';
+
 export const { useDataset, useDatasets, useSyncStatus } = createComposables(reference);
 ```
 
@@ -135,6 +144,12 @@ router.beforeEach(async (to) => {
 });
 ```
 
+**На сервере** composables возвращают состояние до входа: данные принадлежат пользователю и живут в браузере. Там компонент,
+который вызывает `useDataset`, начинает с того же состояния и показывает данные, как только пройдёт гидратацию, когда бы это ни
+случилось. Хранилище Pinia, которое уже используется, не может сделать этого для компонентов, гидратируемых позже. Пусть они
+вызывают `useDataset` сами. Если хранилище Pinia используется до
+рендеринга, например в навигационном хуке, вызовите после запроса `disposePinia(pinia)`.
+
 ## Pinia и Vuex {#pinia-and-vuex}
 
 **Новые хранилища Pinia** могут использовать composables напрямую:
@@ -162,10 +177,84 @@ bindDatasets(reference, {
 При выходе каждая функция вызывается ещё раз, с `undefined`. Поэтому в хранилищах не остаётся данных предыдущего
 пользователя.
 
+## React {#react}
+
+```bash
+npm install synclith @synclith/react
+```
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset, useDatasetData, useDatasets, useSyncStatus } = createHooks(reference);
+```
+
+Хуки привязаны к клиенту, поэтому имена и типы известны, а провайдер не нужен. Поддерживаются React 18 и 19.
+
+```tsx
+function CountrySelect() {
+  const { data: countries, isReady, error } = useDataset('countries', []);
+  if (error && !isReady) return <p>Countries could not be loaded.</p>;
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code}>{name}</option>
+      ))}
+    </select>
+  );
+}
+```
+
+| Хук                               | Возвращает                                                                                    | Рендерится заново, когда меняется |
+| --------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------- |
+| `useDataset(name, fallback?)`     | `data`, `isReady`, `status`, `freshness`, `refreshing`, `error`, `version`, `check`, `reload` | что угодно в этом справочнике     |
+| `useDatasetData(name, fallback?)` | только данные                                                                                 | сами данные                       |
+| `useDatasets(names)`              | `isReady`, `error` и `states` нескольких справочников                                         | что угодно в одном из них         |
+| `useSyncStatus()`                 | общее состояние                                                                               | это состояние                     |
+
+Запасное значение запоминается при первом рендере, поэтому `[]` не создаёт каждый раз новый массив. `check` и `reload` никогда не
+меняются. Всё это можно указывать в зависимостях эффекта.
+
+**Вход и выход** не относятся к компонентам. Вызывайте `activate()` и `deactivate()` там, где ваше приложение управляет сессией, а не
+в эффекте.
+
+**На сервере** хуки возвращают состояние до входа: данные принадлежат пользователю и живут в браузере. После гидратации появляются
+данные из кеша. В Next.js модулю, который вызывает `createHooks`, нужна директива `'use client'`.
+
+## Redux и Zustand {#redux-and-zustand}
+
+Существующее хранилище остаётся как есть. `bindDatasets` заменяет только код, который его заполняет:
+
+```tsx
+import { bindDatasets } from 'synclith';
+
+bindDatasets(reference, {
+  countries: (data) => reduxStore.dispatch({ type: 'reference/countries', payload: data ?? [] }),
+  'tax-rates': (data) => zustandStore.setState({ rates: data ?? [] }),
+});
+```
+
+При выходе каждая функция вызывается ещё раз, с `undefined`.
+
+## Другие фреймворки {#other-frameworks}
+
+В пакетах для Vue и React нет собственной логики. Они связывают три функции ядра с реактивностью фреймворка, и то же самое можно
+сделать для любого другого:
+
+```ts
+import { observeDataset, observeDatasets, observeStatus } from 'synclith';
+
+const countries = observeDataset(reference, 'countries');
+const stop = countries.subscribe(() => render(countries.get().data ?? []));
+```
+
+`get()` возвращает один и тот же объект, пока ничего не изменилось. `subscribe()` вызывает функцию после каждого изменения и возвращает
+другую, которая отменяет подписку. `observeDatasets` объединяет несколько справочников, а `observeStatus` относится к клиенту в целом.
+
 ## Аутентификация {#authentication}
 
 **Cookie** на том же origin не требуют настройки. Для другого origin задайте `credentials: 'include'`, а на
-сервере `allowed_origins`.
+сервере `allowed_origins`, в Node.js `allowedOrigins`.
 
 **Токены** передаются через колбэки, чтобы их можно было обновлять:
 
@@ -179,7 +268,7 @@ createSynclith<ReferenceData>({
 ```
 
 Браузеры не умеют задавать заголовки для WebSocket. Поэтому токен отправляется в первом сообщении, а сервер
-получает его в `authenticate_socket`.
+получает его в `authenticate_socket`, а в Node.js вторым аргументом `authenticate`.
 
 ## Если WebSocket у вас уже есть {#using-a-websocket-you-already-have}
 
@@ -200,7 +289,8 @@ socket.addEventListener('message', ({ data }) => {
 socket.addEventListener('close', () => notifications.down());
 ```
 
-Вторая половина описана в [руководстве по серверу](server.md#using-a-websocket-you-already-have). За
+Вторая половина описана в руководствах по серверу для [Python](server.md#using-a-websocket-you-already-have) и
+[Node.js](server-node.md#using-a-websocket-you-already-have). За
 переподключение по-прежнему отвечает ваш код. После него сервер отправляет `ready`, и клиент навёрстывает
 пропущенное.
 

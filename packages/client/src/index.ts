@@ -13,6 +13,8 @@ export { createSynclith, SynclithClient } from './client.js';
 export type { SynclithErrorCode } from './errors.js';
 export { SynclithError } from './errors.js';
 export type { ConnectionState, DataSource, Metrics, SynclithEvent, SyncReason } from './events.js';
+export type { DatasetGroup, Observable } from './observe.js';
+export { observeDataset, observeDatasets, observeStatus, withFallback } from './observe.js';
 export type { DatasetOptions, DatasetState, DatasetStatus, Freshness, Policy } from './slot.js';
 export { IndexedDbStorage } from './storage/indexeddb.js';
 export { MemoryStorage } from './storage/memory.js';

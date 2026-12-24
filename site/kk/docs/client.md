@@ -6,6 +6,9 @@
 - [Әдістер](#methods)
 - [Vue](#vue)
 - [Pinia және Vuex](#pinia-and-vuex)
+- [React](#react)
+- [Redux және Zustand](#redux-and-zustand)
+- [Басқа фреймворктер](#other-frameworks)
 - [Аутентификация](#authentication)
 - [Өзіңізде бар WebSocket-ті пайдалану](#using-a-websocket-you-already-have)
 - [Синхрондау күйін көрсету](#showing-the-state-of-synchronization)
@@ -99,7 +102,13 @@ createSynclith<ReferenceData>({ baseUrl: '/api/synclith', datasets: { countries:
 
 ## Vue {#vue}
 
+```bash
+npm install synclith @synclith/vue
+```
+
 ```ts
+import { createComposables } from '@synclith/vue';
+
 export const { useDataset, useDatasets, useSyncStatus } = createComposables(reference);
 ```
 
@@ -134,6 +143,11 @@ router.beforeEach(async (to) => {
 });
 ```
 
+**Серверде** composable функциялары кіргенге дейінгі күйді қайтарады: деректер пайдаланушыға тиесілі және браузерде тұрады. Онда
+`useDataset` шақыратын компонент сол күйден басталып, қашан гидратациядан өтсе, сол кезде деректерді көрсетеді. Қолданыста тұрған
+Pinia қоймасы кейінірек гидратациядан өтетін компоненттер үшін мұны істей алмайды. Олар `useDataset` функциясын өздері шақырсын. Pinia қоймасы рендерлеуден бұрын, мысалы
+роутер guard-ында қолданылса, сұраныстан кейін `disposePinia(pinia)` шақырыңыз.
+
 ## Pinia және Vuex {#pinia-and-vuex}
 
 **Жаңа Pinia қоймалары** composable функцияларын тікелей пайдалана алады:
@@ -161,10 +175,85 @@ bindDatasets(reference, {
 Пайдаланушы жүйеден шыққанда әр функция `undefined` мәнімен де шақырылады. Осының арқасында қоймаларда алдыңғы
 пайдаланушының деректері қалып қоймайды.
 
+## React {#react}
+
+```bash
+npm install synclith @synclith/react
+```
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset, useDatasetData, useDatasets, useSyncStatus } = createHooks(reference);
+```
+
+Хуктар нақты клиентке байланған, сондықтан атаулар мен типтер белгілі және провайдер қажет емес. React 18 және 19 нұсқаларына қолдау
+бар.
+
+```tsx
+function CountrySelect() {
+  const { data: countries, isReady, error } = useDataset('countries', []);
+  if (error && !isReady) return <p>Countries could not be loaded.</p>;
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code}>{name}</option>
+      ))}
+    </select>
+  );
+}
+```
+
+| Хук                               | Нені қайтарады                                                                                | Не өзгергенде қайта рендерленеді     |
+| --------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `useDataset(name, fallback?)`     | `data`, `isReady`, `status`, `freshness`, `refreshing`, `error`, `version`, `check`, `reload` | осы анықтамалықтағы кез келген нәрсе |
+| `useDatasetData(name, fallback?)` | тек деректер                                                                                  | деректердің өзі                      |
+| `useDatasets(names)`              | бірнеше анықтамалықтың `isReady`, `error` және `states` мәндері                               | олардың біріндегі кез келген нәрсе   |
+| `useSyncStatus()`                 | жалпы күй                                                                                     | осы күй                              |
+
+Қосалқы мән бірінші рендерден бастап есте сақталады, сондықтан `[]` әр жолы жаңа массив жасамайды. `check` пен `reload` ешқашан
+өзгермейді. Олардың бәрін эффектінің тәуелділіктерінде көрсетуге болады.
+
+**Кіру мен шығудың** компоненттерге қатысы жоқ. `activate()` және `deactivate()` функцияларын эффектіде емес, қолданбаңыз сессияны
+басқаратын жерде шақырыңыз.
+
+**Серверде** хуктар кіргенге дейінгі күйді қайтарады: деректер пайдаланушыға тиесілі және браузерде тұрады. Гидратациядан кейін кэштегі
+деректер көрінеді. Next.js-те `createHooks` шақыратын модульге `'use client'` директивасы керек.
+
+## Redux және Zustand {#redux-and-zustand}
+
+Бұрыннан бар қойма сол күйінде қалады. `bindDatasets` тек оны толтыратын кодты алмастырады:
+
+```tsx
+import { bindDatasets } from 'synclith';
+
+bindDatasets(reference, {
+  countries: (data) => reduxStore.dispatch({ type: 'reference/countries', payload: data ?? [] }),
+  'tax-rates': (data) => zustandStore.setState({ rates: data ?? [] }),
+});
+```
+
+Пайдаланушы жүйеден шыққанда әр функция `undefined` мәнімен де шақырылады.
+
+## Басқа фреймворктер {#other-frameworks}
+
+Vue мен React пакеттерінде өз логикасы жоқ. Олар өзектің үш функциясын фреймворктің реактивтілігімен байланыстырады, кез келген басқа
+фреймворк үшін де солай істеуге болады:
+
+```ts
+import { observeDataset, observeDatasets, observeStatus } from 'synclith';
+
+const countries = observeDataset(reference, 'countries');
+const stop = countries.subscribe(() => render(countries.get().data ?? []));
+```
+
+Ештеңе өзгермесе, `get()` сол бір нысанды қайтара береді. `subscribe()` әр өзгерістен кейін функцияны шақырады және жазылымды тоқтататын
+басқа функцияны қайтарады. `observeDatasets` бірнеше анықтамалықты біріктіреді, ал `observeStatus` жалпы клиентке қатысты.
+
 ## Аутентификация {#authentication}
 
 **Cookie файлдары** бір origin ішінде баптауды қажет етпейді. Басқа origin үшін `credentials: 'include'`, ал серверде
-`allowed_origins` опциясын орнатыңыз.
+`allowed_origins`, Node.js-те `allowedOrigins` опциясын орнатыңыз.
 
 **Токендер** callback функциялары арқылы беріледі, сондықтан оларды жаңартып отыруға болады:
 
@@ -178,7 +267,7 @@ createSynclith<ReferenceData>({
 ```
 
 Браузерлер WebSocket қосылымына HTTP тақырыптарын қоса алмайды. Сондықтан токен бірінші хабарламада жіберіледі, ал
-сервер оны `authenticate_socket` функциясында алады.
+сервер оны `authenticate_socket` функциясында, ал Node.js-те `authenticate` функциясының екінші аргументінде алады.
 
 ## Өзіңізде бар WebSocket-ті пайдалану {#using-a-websocket-you-already-have}
 
@@ -199,7 +288,8 @@ socket.addEventListener('message', ({ data }) => {
 socket.addEventListener('close', () => notifications.down());
 ```
 
-Екінші жартысы [сервер нұсқаулығында](server.md#using-a-websocket-you-already-have) көрсетілген. Қайта қосылу бұрынғыдай
+Екінші жартысы [Python](server.md#using-a-websocket-you-already-have) және
+[Node.js](server-node.md#using-a-websocket-you-already-have) үшін сервер нұсқаулықтарында көрсетілген. Қайта қосылу бұрынғыдай
 сіздің кодыңыздың міндеті болып қалады. Қайта қосылғаннан кейін сервер `ready` хабарламасын жібереді, ал клиент өткізіп
 алған өзгерістерді алады.
 
