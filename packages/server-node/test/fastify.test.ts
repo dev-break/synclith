@@ -4,7 +4,8 @@ import fastify from 'fastify';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { once } from 'node:events';
 import { connect } from 'node:net';
-import { Readable } from 'node:stream';
+import type { Writable } from 'node:stream';
+import { pipeline, Readable, Transform } from 'node:stream';
 import { createGunzip, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SynclithServer } from '../src/core.js';
@@ -268,6 +269,78 @@ describe('the plugin for Fastify', () => {
     expect((await post(gzipSync(question(sync)))).status).toBe(200);
     expect((await post(gzipSync(' '.repeat(1_000_000)))).status).toBe(413);
     expect((await post(Buffer.from('not compressed'))).status).toBe(400);
+  });
+
+  it.each([
+    ['pipe', (payload: Readable, unpacked: Writable & Readable) => payload.pipe(unpacked)],
+    [
+      'pipeline',
+      (payload: Readable, unpacked: Writable & Readable) =>
+        pipeline(payload, unpacked, () => undefined),
+    ],
+  ])('does not unpack more than it needs, with %s', async (_name, unpack) => {
+    const app = application();
+    let unpacked = 0;
+    app.addHook('preParsing', async (_request, _reply, payload) => {
+      const gunzip = createGunzip();
+      const count = new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          unpacked += chunk.length;
+          done(null, chunk);
+        },
+      });
+      unpack(payload as Readable, gunzip);
+      return gunzip.pipe(count);
+    });
+    const url = await serve(setup(), {}, app);
+    const body = new Uint8Array(gzipSync(Buffer.alloc(50_000_000)));
+    for (const [headers, status] of [
+      [{ 'Content-Type': 'application/json' }, 401],
+      [json, 413],
+    ] as const) {
+      const response = await fetch(`${url}${PREFIX}/sync`, { method: 'POST', headers, body });
+      expect(response.status).toBe(status);
+    }
+    await wait(100);
+    expect(unpacked).toBeLessThan(2_000_000);
+  });
+
+  it('reads a request that a hook has paused', async () => {
+    const app = application();
+    app.addHook('onRequest', async ({ raw }) => {
+      raw.pause();
+      await wait(10);
+    });
+    const sync = setup();
+    const url = await serve(sync, {}, app);
+    const body = question(sync);
+    const response = await fetch(`${url}${PREFIX}/sync`, { method: 'POST', headers: json, body });
+    expect(response.status).toBe(200);
+  });
+
+  it('lets hooks look at a body that is about to be refused', async () => {
+    const app = application();
+    app.addHook('preValidation', async (request) => {
+      if (request.method === 'POST') void (request.body as { context?: string }).context?.length;
+    });
+    const url = await serve(setup(), {}, app);
+    const response = await fetch(`${url}${PREFIX}/sync`, {
+      method: 'POST',
+      headers: json,
+      body: '{',
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('understands requests with a full address', async () => {
+    const url = new URL(await serve(setup()));
+    const socket = connect(Number(url.port), url.hostname);
+    open.push(() => socket.destroy());
+    socket.write(
+      `GET http://example.com${PREFIX}/manifest HTTP/1.1\r\nHost: example.com\r\nCookie: ${Cookie}\r\n\r\n`,
+    );
+    const [data] = (await once(socket, 'data')) as [Buffer];
+    expect(String(data)).toMatch(/^HTTP\/1.1 200 /);
   });
 
   it('says nothing wrong about answers without a body', async () => {

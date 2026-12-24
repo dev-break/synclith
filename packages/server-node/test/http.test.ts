@@ -320,6 +320,17 @@ describe('the Node.js handler', () => {
     expect(response.headers.get('vary')).toBe('Origin, Cookie, Authorization');
   });
 
+  it('reads a body that others have paused or turned into text', async () => {
+    const sync = setup();
+    const app = express();
+    app.use((request, _response, next) => {
+      request.setEncoding('utf8').pause();
+      setTimeout(next, 5);
+    });
+    app.use(BASE, createNodeHandler(sync, { authenticate }));
+    expect((await post(await listen(createServer(app)), body(sync))).status).toBe(200);
+  });
+
   it('joins a header that has arrived several times', async () => {
     const sync = setup();
     const url = new URL(await listen(createServer(createNodeHandler(sync, { authenticate }))));

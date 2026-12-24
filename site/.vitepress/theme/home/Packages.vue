@@ -237,6 +237,7 @@ code {
   font-family: var(--vp-font-family-mono);
   font-size: 14px;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .command button {

@@ -260,7 +260,8 @@ export function readJson(stream: Readable, contentLength: string | undefined): P
         reject(error);
       }
     });
-    stream.on('data', add);
+    // Somebody may have paused it, and then listening is not enough.
+    stream.on('data', add).resume();
   });
 }
 

@@ -94,7 +94,10 @@ function problemOf({ name, version }) {
   const predicate = 'dist.attestations.provenance.predicateType';
   const { stdout, stderr } = ask('view', `${name}@${version}`, predicate);
   if (stdout.includes('slsa.dev/provenance')) return null;
-  return { text: 'has no signed provenance', details: stderr };
+  return {
+    text: 'has no signed provenance',
+    details: `${stderr}Only the workflow can sign. What was published by hand stays as it is.`,
+  };
 }
 
 async function untilInstallable(item) {

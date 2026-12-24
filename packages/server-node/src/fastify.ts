@@ -55,19 +55,27 @@ export function createFastifyPlugin<P>(
       readJson(payload, request.headers['content-length']).then(
         (body) => done(null, body),
         (error: unknown) => {
-          // Whoever is not signed in learns that first.
+          // Whoever is not signed in learns that first. Until then, hooks find an empty body.
           refused.set(request, error);
-          done(null, undefined);
+          const { raw } = request;
+          if (payload !== raw) {
+            // A hook unpacks it. Nobody needs the rest, which may be a thousand times larger.
+            raw.unpipe();
+            payload.destroy();
+            raw.resume();
+          }
+          done(null, {});
         },
       );
     });
 
-    // The prefix may have parameters, so it is not what the path begins with. Empty segments
-    // mean nothing, because the router may have been told to ignore them.
+    // The prefix may have parameters, so it is not what the path begins with. Empty segments are
+    // ignored, whether the router does the same or not.
     const segmentsOf = (path: string) => path.split('/').filter(Boolean);
     const depth = segmentsOf(app.prefix).length;
     const handle = async (request: FastifyRequest, reply: FastifyReply) => {
-      const [full] = request.url.split('?') as [string];
+      // Proxies may send the full address. The router has understood it.
+      const [full] = request.url.replace(/^https?:\/\/[^/]*/i, '').split('?') as [string];
       const { status, headers, body } = await answer(
         {
           method: request.method,
