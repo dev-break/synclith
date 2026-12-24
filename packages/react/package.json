@@ -1,6 +1,6 @@
 {
   "name": "@synclith/react",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "React hooks for Synclith: reference data that is cached in the browser and always in sync with the server.",
   "keywords": [
     "synclith",
@@ -42,7 +42,7 @@
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
-    "synclith": "^1.2.0"
+    "synclith": "^1.3.0"
   },
   "publishConfig": {
     "access": "public",

@@ -4,7 +4,7 @@ All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.3.0 - 2026-12-24
 
 ### Added
 
@@ -22,6 +22,8 @@ All packages share this file and their version number. The format follows
 
 - Documentation: `missedUpdates` does not reveal writers that bypass change detection. Their changes have no version that a
   client could miss. `unreported_changes` does.
+
+The clients are the same as in 1.2.0.
 
 ## 1.2.0 - 2026-12-24
 
