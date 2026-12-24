@@ -56,13 +56,17 @@ class VersionStore(Protocol):
     ``tx`` is whatever the store uses to join the caller's transaction (a SQLAlchemy
     session or connection for the bundled SQL store, nothing for the in-memory one).
 
-    Two more methods are optional:
+    Three more methods are optional:
 
     * ``async bump_alone(keys)`` increases revisions in a transaction of its own, for data
       that has been committed already. Audits need it to repair what they find.
     * ``call_after_commit(tx, callback)`` runs ``callback`` once ``tx`` has committed, and
       returns whether that is possible. Changes are then announced without waiting for the
       next poll.
+    * ``async listen(changed)`` calls ``changed`` whenever another process may have committed
+      something, and once when it begins to hear of it. It runs until it is cancelled, and
+      raises when it can no longer hear anything. ``None`` instead of a method means the same as
+      nothing. Polling goes on in any case.
     """
 
     async def read(self, partitions: Collection[str]) -> Snapshot:

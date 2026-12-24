@@ -18,3 +18,34 @@ export async function within<T>(ms: number, value: T | Promise<T>, problem: stri
     clearTimeout(timer);
   }
 }
+
+/** Wakes up one waiting loop. */
+export class Signal {
+  #isSet = false;
+  #notify: (() => void) | null = null;
+
+  set(): void {
+    this.#isSet = true;
+    this.#notify?.();
+  }
+
+  clear(): void {
+    this.#isSet = false;
+  }
+
+  /** Waits until the signal is set, but no longer than `ms`. */
+  async wait(ms: number): Promise<void> {
+    if (this.#isSet) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.#notify = null;
+        resolve();
+      };
+      const timer = setTimeout(done, Math.min(ms, MAX_TIMER_MS));
+      // Sockets keep the process alive as long as there is somebody to talk to.
+      timer.unref();
+      this.#notify = done;
+    });
+  }
+}

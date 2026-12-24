@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { byCodePoint } from './errors.js';
+import { listen } from './listen.js';
 import type { RevisionKey, VersionStore } from './store.js';
 import { newEpoch, Snapshot } from './store.js';
 
@@ -24,7 +25,10 @@ export interface PostgresClient extends PostgresQueryable {
   off?(event: 'error', listener: (error: any) => void): unknown;
 }
 
-/** A `Pool` of `pg`. `connect` is only needed for `createTables()` and `transaction()`. */
+/**
+ * A `Pool` of `pg`. `connect` is only needed for `createTables()`, `transaction()` and the option
+ * `notify`.
+ */
 export interface PostgresPool extends PostgresQueryable {
   connect?(): Promise<PostgresClient>;
 }
@@ -41,6 +45,12 @@ export interface PostgresStoreOptions {
   schema?: string;
   /** Default: `synclith_`. */
   prefix?: string;
+  /**
+   * Tell other processes about a change with `NOTIFY` of PostgreSQL, and hear of theirs with
+   * `LISTEN`, instead of waiting for the next poll. Keeps one connection of the pool while clients
+   * are connected. All processes need it. Default: `false`.
+   */
+  notify?: boolean;
 }
 
 const OUTSIDE =
@@ -50,11 +60,13 @@ const OUTSIDE =
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
-function tablesOf({ schema, prefix = 'synclith_' }: PostgresStoreOptions) {
+function tablesOf({ schema, prefix = 'synclith_', notify = false }: PostgresStoreOptions) {
   const place = schema === undefined ? '' : `${quote(schema)}.`;
   return {
     versions: `${place}${quote(`${prefix}versions`)}`,
     meta: `${place}${quote(`${prefix}meta`)}`,
+    /** Where changes are announced, if they are. */
+    channel: notify ? `${prefix}versions` : null,
   };
 }
 
@@ -96,13 +108,34 @@ export class PostgresVersionStore<P extends PostgresPool = PostgresPool> impleme
   readonly #options: PostgresStoreOptions;
   readonly #versions: string;
   readonly #meta: string;
+  readonly #channel: string | null;
+  /** Only there if it was asked for. */
+  declare readonly listen?: (onChange: () => void, signal: AbortSignal) => Promise<void>;
   /** What has been started in the transactions of `transaction()` and is not finished yet. */
   readonly #unfinished = new WeakMap<object, Set<Promise<unknown>>>();
 
   constructor(pool: P, options: PostgresStoreOptions = {}) {
     this.#pool = pool;
     this.#options = options;
-    ({ versions: this.#versions, meta: this.#meta } = tablesOf(options));
+    const { versions, meta, channel } = tablesOf(options);
+    this.#versions = versions;
+    this.#meta = meta;
+    this.#channel = channel;
+    if (channel !== null) {
+      if (Buffer.byteLength(channel) > 63) {
+        throw new RangeError('The name of a channel may have 63 bytes. Use a shorter prefix');
+      }
+      const { connect } = pool;
+      if (!connect) throw new TypeError('This pool cannot connect() to listen for changes');
+      if ((pool as { options?: { max?: number } }).options?.max === 1) {
+        throw new RangeError('Listening for changes would take the only connection of this pool');
+      }
+      const place = {
+        connect: () => connect.call(pool),
+        query: (text: string, values?: unknown[]) => pool.query(text, values),
+      };
+      this.listen = (onChange, signal) => listen(place, channel, onChange, signal);
+    }
   }
 
   /** Creates the tables if they are missing. See `postgresTables()` for migrations. */
@@ -241,10 +274,21 @@ ON CONFLICT ("partition", "dataset")
 DO UPDATE SET "revision" = v."revision" + 1, "changed_at" = now()`,
       keys.flatMap(({ partition, dataset }) => [partition, dataset]),
     );
+    await this.#announce(on);
+  }
+
+  /**
+   * PostgreSQL delivers it after the commit, once per transaction, and not at all after a rollback.
+   */
+  async #announce(on: PostgresQueryable): Promise<void> {
+    if (this.#channel === null) return;
+    // As text, because Prisma refuses to read a result without a type.
+    await on.query("SELECT pg_notify($1, '')::text AS announced", [this.#channel]);
   }
 
   async bumpAlone(keys: readonly RevisionKey[]): Promise<void> {
-    // One statement needs no BEGIN, and not every pool can connect() to run transactions.
+    // Two statements without a transaction, but in the right order. Not every pool can connect() to
+    // run one.
     await this.#increase(keys, this.#pool);
   }
 
@@ -255,6 +299,7 @@ DO UPDATE SET "revision" = v."revision" + 1, "changed_at" = now()`,
 ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value"`,
       [epoch],
     );
+    await this.#announce(this.#pool);
     return epoch;
   }
 
@@ -343,6 +388,9 @@ ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value"`,
  * table. Like everything else, counting belongs to the transaction that makes the change. The
  * triggers fire once per statement, however many rows it affects. They are the same as those of
  * the Python library, so it does not matter which of the two creates them.
+ *
+ * Create them again after `notify` of the store has changed. The triggers announce changes
+ * themselves.
  */
 export function postgresTriggers(options: {
   table: string;
@@ -355,7 +403,8 @@ export function postgresTriggers(options: {
   store?: PostgresStoreOptions;
 }): string[] {
   const { table, dataset, partitionColumn, schema } = options;
-  const { versions } = tablesOf(options.store ?? {});
+  const { versions, channel } = tablesOf(options.store ?? {});
+  const announce = channel === null ? '' : `\n  PERFORM pg_notify(${literal(channel)}, '');`;
   const target = schema === undefined ? quote(table) : `${quote(schema)}.${quote(table)}`;
   // PostgreSQL cuts identifiers off at 63 bytes, which could make long names collide.
   const digest = createHash('sha256')
@@ -374,7 +423,7 @@ BEGIN
   INSERT INTO ${versions} AS v ("partition", "dataset", "revision")
   ${source}
   ON CONFLICT ("partition", "dataset")
-  DO UPDATE SET revision = v.revision + 1, changed_at = now();
+  DO UPDATE SET revision = v.revision + 1, changed_at = now();${announce}
   RETURN NULL;
 END $$`,
       `DROP TRIGGER IF EXISTS ${trigger} ON ${target}`,

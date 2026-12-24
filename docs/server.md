@@ -256,8 +256,35 @@ needed. Each process looks at the version table once per second (`poll_interval`
 it, so changes made by another process are announced within about a second.
 
 This has been tested with two processes sharing PostgreSQL, and sharing SQLite. It has not been tested with
-large clusters, and there is no Redis transport. If a second is too long, call `sync.nudge()` when your own
-messaging reports a change.
+large clusters.
+
+### Signals of PostgreSQL
+
+With PostgreSQL, processes can tell each other about a change at once:
+
+```python
+store = SQLAlchemyVersionStore(engine, notify=True)
+```
+
+The transaction that changes a version then announces it with `NOTIFY`, and every process that has clients listens. In
+[our measurement](benchmarks.md#between-processes), this takes a few milliseconds instead of half a second. Polling goes on, and finds
+whatever could not be heard. You can make it rarer, with `poll_interval=30` for example, but only once all processes and triggers send signals. Until then, a change without
+a signal takes that long. Afterwards, that happens only if a signal was lost.
+
+- All processes need the option, also those that only write. Create [triggers](#with-triggers) again after
+  changing it.
+- Listening takes one connection per process while clients are connected, in addition to the pool. It works with psycopg,
+  psycopg2 and asyncpg. The connection has to lead to PostgreSQL directly, or through a pooler in session mode. PgBouncer in transaction mode loses
+  signals. Synclith notices that, reports it, and counts `listen_failures`.
+- PostgreSQL does not allow `NOTIFY` in transactions with a two-phase commit. With this option, such a transaction fails at
+  `PREPARE TRANSACTION` if it changes a version, also through a trigger.
+- PostgreSQL commits transactions with `NOTIFY` one after the other, in the whole database. Reference data changes too rarely for that to
+  matter. For [triggers](#with-triggers) on tables that are written all the time, it does.
+- The database user needs no additional privileges.
+- A signal says nothing about what has changed. Whoever may connect to the database can send one. All it causes is a look at the
+  version table.
+
+With another database, or messaging of your own, call `sync.nudge()` when it reports a change.
 
 ## Monitoring
 
@@ -275,22 +302,22 @@ sync = Synclith(
 )
 ```
 
-| Counter                                                                                             | Meaning                                                                                 |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `sync_requests`                                                                                     | Requests to `/sync`                                                                     |
-| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                                                                     |
-| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                                                                            |
-| `payload_cache_hits`                                                                                | Answers without a loader call                                                           |
-| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                                                              |
-| `notifications_sent`, `notifications_failed`                                                        | Delivery                                                                                |
-| `polls`, `poll_failures`                                                                            | Looks at the version table                                                              |
-| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                                                                 |
-| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()`                                               |
-| `audits`, `audit_failures`                                                                          | Views that were [audited](#finding-changes-nobody-has-reported), and audits that failed |
-| `unreported_changes`, `audits_inconclusive`                                                         | What they have found                                                                    |
+| Counter                                                                                             | Meaning                                                                                                                           |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `sync_requests`                                                                                     | Requests to `/sync`                                                                                                               |
+| `datasets_current`, `datasets_changed`, `datasets_ahead`, `datasets_unavailable`                    | Results per dataset                                                                                                               |
+| `loads`, `load_seconds`, `load_failures`                                                            | Loader calls                                                                                                                      |
+| `payload_cache_hits`                                                                                | Answers without a loader call                                                                                                     |
+| `connections_opened`, `connections_closed`, `connections_revoked`                                   | WebSockets                                                                                                                        |
+| `notifications_sent`, `notifications_failed`                                                        | Delivery                                                                                                                          |
+| `polls`, `poll_failures`                                                                            | Looks at the version table                                                                                                        |
+| `signals`, `listen_failures`                                                                        | [Signals](#signals-of-postgresql) heard, including those of this process and one when listening begins, and failures to hear them |
+| `context_mismatches`, `unauthenticated_requests`, `unauthenticated_connections`, `rejected_origins` | Refused                                                                                                                           |
+| `stale_operations_rejected`                                                                         | Operations stopped by `require_current()`                                                                                         |
+| `audits`, `audit_failures`                                                                          | Views that were [audited](#finding-changes-nobody-has-reported), and audits that failed                                           |
+| `unreported_changes`, `audits_inconclusive`                                                         | What they have found                                                                                                              |
 
-`len(sync.connections)` is the number of clients connected right now. Worth an alert: `load_failures`, `poll_failures`,
-`audit_failures`, `unreported_changes`, and `rejected_origins`, which usually points to a misconfigured proxy.
+`len(sync.connections)` is the number of clients connected right now. Worth an alert: `load_failures`, `poll_failures`, `listen_failures`, `audit_failures`, `unreported_changes`, and `rejected_origins`, which usually points to a misconfigured proxy.
 
 ## Options
 

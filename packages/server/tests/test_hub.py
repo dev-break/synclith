@@ -343,8 +343,12 @@ class SlowReads(MemoryVersionStore):
     def __init__(self) -> None:
         super().__init__()
         self.delays: list[float] = []
+        self.failures = 0
 
     async def read(self, partitions: Any) -> Any:
+        if self.failures > 0:
+            self.failures -= 1
+            raise ConnectionError("the database is gone")
         snapshot = await super().read(partitions)
         if self.delays:
             await asyncio.sleep(self.delays.pop(0))
@@ -368,6 +372,54 @@ async def test_poll_that_overtakes_the_first_read_loses_nothing(inbox: MakeInbox
             if seen != latest:
                 seen = (await second.next("changed"))["versions"]["countries"]
             assert seen == latest
+
+
+@pytest.mark.parametrize("failures", [0, 1])
+async def test_news_for_a_partition_that_nobody_has_asked_for_before(
+    failures: int, inbox: MakeInbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hub, "FIRST_RETRY", 0.02)
+    store = SlowReads()
+    sync, first, box = build(store=store), inbox(), inbox()
+    # Nobody can count on the next regular poll.
+    sync._hub.poll_interval = 60
+    async with sync.connect(BOB, first.send):
+        await first.next("ready")
+        sync.nudge()
+        await _until_polled(sync, 1)
+        # Eve is the only one of her partition, and it changes while she is still reading.
+        store.delays = [0.3]
+        async with sync.connect(EVE, box.send):
+            await asyncio.sleep(0.03)
+            latest = (await sync.versions(EVE))["departments"][:-1] + "1"
+            store.failures = failures
+            sync.bump("departments", partition="globex")
+            assert (await box.next("ready"))["versions"]["departments"] != latest
+            assert (await box.next("changed"))["versions"] == {"departments": latest}
+            assert await box.silence() == []
+            # One poll for the news, and one for her. Nothing keeps the hub going.
+            assert sync.metrics.snapshot()["polls"] == 3
+
+
+async def test_news_do_not_wait_for_the_next_regular_poll_after_an_outage(
+    inbox: MakeInbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hub, "FIRST_RETRY", 0.05)
+    store = SlowReads()
+    sync, box = build(store=store), inbox()
+    sync._hub.poll_interval = 60
+    async with sync.connect(BOB, box.send):
+        await box.next("ready")
+        store.failures = 3
+        sync.bump("countries")
+        assert set((await box.next("changed"))["versions"]) == {"countries"}
+        assert sync.metrics.snapshot()["poll_failures"] == 3
+
+
+async def _until_polled(sync: Synclith[User], count: int) -> None:
+    async with asyncio.timeout(3):
+        while sync.metrics.snapshot().get("polls", 0) < count:  # noqa: ASYNC110
+            await asyncio.sleep(0.005)
 
 
 async def test_permissions_changing_twice_during_authentication(inbox: MakeInbox) -> None:

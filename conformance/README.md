@@ -6,7 +6,7 @@ Every client of Synclith works with every server. This is where it is proven, no
 | -------------------------- | ----------------------------------------------------------------------------------------------- |
 | `test/server.ts`           | What a server has to do, from the outside: HTTP, WebSocket, versions, permissions, limits       |
 | `test/combinations.ts`     | The same application in Vue and in React, each with the servers in Python and Node.js           |
-| `test/shared.test.ts`      | Servers in different languages that share one database, on SQLite and PostgreSQL                |
+| `test/shared.test.ts`      | Servers in different languages that share one database: SQLite, PostgreSQL, and with signals    |
 | `test/schema.test.ts`      | The [schema](../protocol/protocol.schema.json) and the vectors describe the same protocol       |
 | `e2e/examples.spec.ts`     | The [examples](../examples/README.md) in Chromium, Firefox and WebKit, in all four combinations |
 | Unit tests of each package | The [vectors](../protocol) for versions, digests and messages                                   |
@@ -32,6 +32,8 @@ suite.
 It is started with `DATABASE_URL` (`sqlite:///…` or `postgresql://…`), which may already contain data of another reference
 application, and offers the endpoints of the [protocol](../docs/protocol.md) at `/ref`. The secret is `conformance`. Data
 and versions are read again every 50 ms, a message is sent at least every 250 ms, and a client has 0.5 seconds to say hello.
+With `SIGNALS=1`, versions are read once a minute, and servers tell each other about changes as described in the
+[protocol](../docs/protocol.md#version-store).
 
 Users are identified by `Authorization: Bearer <name>`, by the token of the hello message, or by the cookie `user`. The user
 `banned` makes the application's own code refuse with status 403. The identity is `<organization>:<name>`.

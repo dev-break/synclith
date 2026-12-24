@@ -4,9 +4,14 @@ import { Listener, revisionOf, sync } from './protocol.js';
 import type { ServerName } from './servers.js';
 import { createDatabase, freePort, TestServer, until } from './servers.js';
 
-const DATABASES = (['sqlite', 'postgres'] as const).filter(
-  (kind) => kind === 'sqlite' || process.env['SYNCLITH_TEST_POSTGRES_URL'],
-);
+const DATABASES = (
+  [
+    ['SQLite', 'sqlite', {}],
+    ['PostgreSQL', 'postgres', {}],
+    // Polls happen once a minute, which is longer than any test waits.
+    ['PostgreSQL, with signals instead of polls', 'postgres', { SIGNALS: '1' }],
+  ] as const
+).filter(([, kind]) => kind === 'sqlite' || process.env['SYNCLITH_TEST_POSTGRES_URL']);
 // The first one creates the tables and the epoch. The second one has to accept them.
 const PAIRS: [ServerName, ServerName][] = [
   ['Python', 'Node.js'],
@@ -17,7 +22,7 @@ const PAIRS: [ServerName, ServerName][] = [
  * Servers in different languages behind one address. A client may talk to one now and to the
  * other a moment later, and must not notice.
  */
-describe.each(DATABASES)('servers that share %s', (kind) => {
+describe.each(DATABASES)('servers that share %s', (_name, kind, env) => {
   describe.each(PAIRS)('%s first, then %s', (one, two) => {
     let database: Awaited<ReturnType<typeof createDatabase>>;
     let first: TestServer;
@@ -25,8 +30,8 @@ describe.each(DATABASES)('servers that share %s', (kind) => {
 
     beforeAll(async () => {
       database = await createDatabase(kind);
-      first = await new TestServer(one, database.url, await freePort()).start();
-      second = await new TestServer(two, database.url, await freePort()).start();
+      first = await new TestServer(one, database.url, await freePort(), env).start();
+      second = await new TestServer(two, database.url, await freePort(), env).start();
     });
     afterAll(async () => {
       await Promise.all([first.kill(), second.kill()]);
@@ -129,7 +134,7 @@ describe.each(DATABASES)('servers that share %s', (kind) => {
 
     it('can replace each other under a client that is connected', async () => {
       const port = await freePort();
-      let current = await new TestServer(one, database.url, port).start();
+      let current = await new TestServer(one, database.url, port, env).start();
       const { context } = await current.manifest();
       const client = createSynclith<{ countries: string[] }>({
         baseUrl: current.baseUrl,
@@ -148,7 +153,7 @@ describe.each(DATABASES)('servers that share %s', (kind) => {
           const { requests } = client.metrics();
           await current.kill();
           await until(() => client.status.connection !== 'connected', 'the loss');
-          current = await new TestServer(next, database.url, port).start();
+          current = await new TestServer(next, database.url, port, env).start();
           await until(isCalm, `the connection to ${next}`);
           // The new server speaks of the same versions, so nothing had to be downloaded.
           const { updates, discardedResponses } = client.metrics();

@@ -32,6 +32,9 @@ Send = Callable[[dict[str, Any]], Awaitable[None]]
 Reauthenticate = Callable[[], Awaitable[P | None]]
 
 SEND_TIMEOUT = 10.0
+#: Seconds until the next attempt to hear of changes in other processes.
+FIRST_RETRY = 1.0
+LAST_RETRY = 60.0
 #: A database connection that is silently gone would otherwise stop all notifications.
 READ_TIMEOUT = 10.0
 
@@ -153,7 +156,7 @@ class Connection(Generic[P]):
         self._read_at = self._hub.tick()
         if self._missed_news:
             self._missed_news = False
-            self._hub.wake()
+            self._hub.look_again()
         access_revision = snapshot.revisions.get((access_key(self.identity), ""), 0)
         if self._access_revision is not None and self._access_revision != access_revision:
             # Changed again after the principal was looked up, which may therefore be outdated.
@@ -253,12 +256,15 @@ class Hub(Generic[P]):
         self.audit_repair = audit_repair
         self.connections: set[Connection[P]] = set()
         self._watcher: asyncio.Task[None] | None = None
+        self._listener: asyncio.Task[None] | None = None
         self._auditor: asyncio.Task[None] | None = None
         # What the application has set up for everybody, and nothing of any request.
         self._context = contextvars.copy_context()
         self._everybody_left = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake = asyncio.Event()
+        # Somebody knows that there is news. The hub also wakes itself up, without knowing any.
+        self._has_news = False
         self._last: tuple[Snapshot, set[str]] | None = None
         # Orders what happens in this process. Clocks can stand still.
         self._ticks = itertools.count(1)
@@ -274,7 +280,14 @@ class Hub(Generic[P]):
         """Poll as soon as possible. Safe to call from any thread, or with no loop at all."""
         loop = self._loop
         if loop is not None and not loop.is_closed():
-            loop.call_soon_threadsafe(self._wake.set)
+            loop.call_soon_threadsafe(self._on_news)
+
+    def _on_news(self) -> None:
+        self._has_news = True
+        self._wake.set()
+
+    def look_again(self) -> None:
+        self._wake.set()
 
     def tick(self) -> int:
         return next(self._ticks)
@@ -295,8 +308,10 @@ class Hub(Generic[P]):
         if self._watcher is None or self._watcher.done():
             self._loop = asyncio.get_running_loop()
             self._wake = asyncio.Event()
+            self._has_news = False
             self._last = None
             self._watcher = asyncio.create_task(self._watch(), name="synclith-watcher")
+            self._start_listener()
         self._start_auditor()
         writer = asyncio.create_task(connection.run(), name="synclith-connection")
         try:
@@ -310,19 +325,62 @@ class Hub(Generic[P]):
             if not self.connections and self._watcher is not None:
                 self._watcher.cancel()
                 self._watcher = None
+                if self._listener is not None:
+                    self._listener.cancel()
+                    self._listener = None
                 self._everybody_left.set()
 
     async def _watch(self) -> None:
+        patience = self.poll_interval
         while True:
-            await _wait(self._wake, self.poll_interval)
+            await _wait(self._wake, patience)
             self._wake.clear()
+            has_news, self._has_news = self._has_news, False
+            patience = self.poll_interval
             try:
-                await self._poll()
+                await self._poll(has_news)
             except Exception:
+                # What somebody has reported does not have to wait for a rare poll.
+                self._has_news = self._has_news or has_news
+                patience = min(patience, FIRST_RETRY)
                 # Typically the database being briefly unavailable. Clients keep their
                 # data, and the next successful poll catches up.
                 self.synclith.metrics.record("poll_failures")
                 logger.exception("Synclith could not read the version store")
+
+    def _start_listener(self) -> None:
+        listen = getattr(self.synclith.store, "listen", None)
+        if listen is not None:
+            self._listener = asyncio.create_task(
+                self._listen(listen), name="synclith-listener", context=self._context.copy()
+            )
+
+    async def _listen(self, listen: Callable[[Callable[[], None]], Awaitable[None]]) -> None:
+        """Look at the store as soon as another process says that it has changed something.
+
+        Polling goes on. It finds what was committed while nobody could be heard.
+        """
+        delay = FIRST_RETRY
+        while True:
+            began_at = time.monotonic()
+            try:
+                await listen(self._on_signal)
+                raise ConnectionError("The version store has stopped listening")
+            except Exception as error:
+                self.synclith.metrics.record("listen_failures")
+                logger.warning(
+                    "Synclith does not hear of changes in other processes at once, only with "
+                    "the next poll: %s",
+                    error,
+                )
+            if time.monotonic() - began_at > LAST_RETRY:
+                delay = FIRST_RETRY
+            await asyncio.sleep(delay)
+            delay = min(2 * delay, LAST_RETRY)
+
+    def _on_signal(self) -> None:
+        self.synclith.metrics.record("signals")
+        self.wake()
 
     def _start_auditor(self) -> None:
         if self.audit_interval <= 0:
@@ -357,7 +415,7 @@ class Hub(Generic[P]):
                 logger.exception("Synclith could not audit its datasets")
             await _wait(self._everybody_left, delay)
 
-    async def _poll(self) -> None:
+    async def _poll(self, has_news: bool) -> None:
         started_at = self.tick()
         partitions: set[str] = set()
         for connection in self.connections:
@@ -367,7 +425,9 @@ class Hub(Generic[P]):
         last, self._last = self._last, (snapshot, partitions)
         has_changed = last is None or snapshot != last[0]
         # Not only because somebody new is here, whose partition nobody has asked for before.
-        is_news = last is None or _differs(snapshot, *last)
+        # And not only because of that: a partition may have changed just before somebody asked for
+        # it the first time.
+        is_news = has_news or last is None or _differs(snapshot, *last)
         for connection in list(self.connections):
             if connection.is_covered_by(partitions, started_at):
                 if has_changed or connection.is_unchecked:

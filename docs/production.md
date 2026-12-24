@@ -35,7 +35,7 @@ location /api/synclith/ {
 ## Sizing
 
 - **Connections.** Every tab holds one WebSocket. Check the limits for open files and connections of server
-  and proxy.
+  and proxy. With [signals](server.md#signals-of-postgresql), each process needs one more connection to PostgreSQL.
 - **Load after a change.** Every connected client downloads the change. The server loads it once and sends it
   from memory. With thousands of clients, set `notificationJitterMs` to spread the requests.
 - **Database.** One small query per second and process while clients are connected. Audits also call the loaders for everything in
@@ -66,6 +66,7 @@ controlled by a feature flag at runtime. To force all clients to download everyt
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `load_failures` on the server                    | A query fails. Users keep their old data.                                                                                                                           |
 | `poll_failures`                                  | The database is not reachable.                                                                                                                                      |
+| `listen_failures`                                | [Signals](server.md#signals-of-postgresql) do not arrive, for example because of PgBouncer in transaction mode. Changes are found with the next poll.               |
 | `audit_failures`                                 | Audits have stopped, because the database is not reachable or two loaders do not return.                                                                            |
 | `rejected_origins`                               | The proxy changes the `Host` header.                                                                                                                                |
 | `unreported_changes`                             | Something writes to the tables without `track()`, `bump()` or a trigger. Only [audits](server.md#finding-changes-nobody-has-reported) can tell.                     |

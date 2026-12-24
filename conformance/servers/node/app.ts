@@ -44,6 +44,9 @@ const USERS: Record<string, { org: string; role: string; grants: string[] }> = {
   eve: { org: 'globex', role: 'clerk', grants: ['read', 'write'] },
 };
 
+/** With signals, polls are so rare that only a signal can bring the news. */
+const hasSignals = process.env['SIGNALS'] === '1';
+
 // -- Database -----------------------------------------------------------------------------------
 
 /** The application speaks one kind of SQL, and leaves the differences to this. */
@@ -64,7 +67,11 @@ function openDatabase(url: string): {
     (client: pg.Pool | pg.PoolClient): Run =>
     async (sql, values) =>
       (await client.query(sql, values)).rows as Row[];
-  return { run: runOn(pool), runIn: runOn, store: new PostgresVersionStore(pool) };
+  return {
+    run: runOn(pool),
+    runIn: runOn,
+    store: new PostgresVersionStore(pool, { notify: hasSignals }),
+  };
 }
 
 const { run, runIn, store } = openDatabase(process.env['DATABASE_URL']!);
@@ -82,7 +89,7 @@ const sync = createSynclithServer({
   store,
   identify: (user: User) => `${user.org}:${user.name}`,
   secret: 'conformance',
-  pollIntervalMs: 50,
+  pollIntervalMs: hasSignals ? 60_000 : 50,
   heartbeatIntervalMs: 250,
   onError: () => undefined,
 });

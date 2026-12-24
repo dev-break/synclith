@@ -17,7 +17,7 @@ exist for PostgreSQL only.
 under load, databases spread over regions, failover.
 
 **Delay between processes.** Up to one second by default, because processes look at the version table instead of
-being notified.
+being notified. With PostgreSQL, [signals](server.md#signals-of-postgresql) remove it.
 
 **Changes nobody reports.** A change that bypasses `track()`, `bump()` and triggers is invisible to clients, and to the
 response cache of the server. This is the most likely mistake in an integration. [Audits](server.md#finding-changes-nobody-has-reported) find
@@ -39,12 +39,11 @@ scaling.
 
 Ideas, in the order in which we would approach them. None is promised.
 
-1. `LISTEN`/`NOTIFY` as an optional signal between processes, to remove the delay
-2. A version store for MySQL and MariaDB
-3. A ready-made module for NestJS
-4. One WebSocket shared by all tabs, using a `SharedWorker` where available
-5. An integration for Django
-6. Deltas for datasets above a certain size
+1. A version store for MySQL and MariaDB
+2. A ready-made module for NestJS
+3. One WebSocket shared by all tabs, using a `SharedWorker` where available
+4. An integration for Django
+5. Deltas for datasets above a certain size
 
 ## Will not be added
 

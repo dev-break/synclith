@@ -4,6 +4,25 @@ All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 1.4.0 - 2026-12-24
+
+### Added
+
+- Servers: with PostgreSQL, **processes tell each other about changes at once**, instead of within a second. The option is
+  `notify=True` of `SQLAlchemyVersionStore` in Python and `notify: true` of `PostgresVersionStore` in Node.js, and it is off by
+  default. It uses `LISTEN` and `NOTIFY`, takes one more connection per process while clients are connected, and works between both
+  languages. Polling goes on in case a signal is lost. A connection that delivers nothing, for example through PgBouncer in
+  transaction mode, is noticed and reported. New counters: `signals` and `listen_failures`. Turn it on in every
+  process, also in those that only write, and create the triggers of Synclith again if you use them.
+
+### Fixed
+
+- Servers: a client that connected in the very moment in which its partition changed, as the only one of that partition, was told
+  only with the next regular poll
+- Servers: after an outage of the database, a change that was reported meanwhile is announced within a second, however rare polls are
+
+The clients are the same as in 1.3.0.
+
 ## 1.3.0 - 2026-12-24
 
 ### Added
