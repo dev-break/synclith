@@ -72,6 +72,34 @@ export async function fillInvoice(page: Page): Promise<void> {
   await page.getByLabel('Net amount').fill('1000');
 }
 
+/**
+ * Waits until so many datasets are in the storage of the browser. The screen does not wait for that,
+ * and a test that leaves the page earlier interrupts it. What is missing then is downloaded again.
+ */
+export const inStorage = (page: Page, count: number) =>
+  expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const found = (await indexedDB.databases()).find(({ name }) =>
+          name?.startsWith('synclith:'),
+        );
+        if (!found) return 0;
+        return new Promise<number>((resolve, reject) => {
+          const opening = indexedDB.open(found.name!);
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const counting = opening.result.transaction('data').objectStore('data').count();
+            counting.onerror = () => reject(counting.error);
+            counting.onsuccess = () => {
+              opening.result.close();
+              resolve(counting.result);
+            };
+          };
+        });
+      }),
+    )
+    .toBe(count);
+
 /** Everything the browser has stored for this origin, as text. */
 export const storedData = (page: Page) =>
   page.evaluate(async () => {

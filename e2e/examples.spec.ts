@@ -1,11 +1,14 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { inStorage } from './helpers.js';
 
 /*
  * The examples in a real browser, every frontend with every server. The names of the projects say
  * which combination a run is about, see playwright.config.ts.
  */
 
+/** The third one is confidential and never stored. */
+const STORED = 2;
 const signIn = async (page: Page, name: string) => {
   await page.goto('/');
   await page.getByRole('button', { name: `Sign in as ${name}` }).click();
@@ -90,6 +93,7 @@ test('whoever cannot sign out is told so', async ({ page }) => {
 
 test('after a reload, data is there before the server has answered', async ({ page }) => {
   await signIn(page, 'bob');
+  await inStorage(page, STORED);
   const before = await rate(page).textContent();
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
@@ -153,6 +157,8 @@ test('users see what they may see, also one after the other', async ({ page }) =
   await expect(rate(page)).toBeVisible();
   await expect(page.getByText('Wholesale')).toHaveCount(0);
   await expect(page.getByLabel('Percent for Standard')).toHaveCount(0);
+  // Both users have a cache of their own.
+  await inStorage(page, 2 * STORED);
   const stored = await page.evaluate(async () => {
     const [database] = await indexedDB.databases();
     const request = indexedDB.open(database!.name!);

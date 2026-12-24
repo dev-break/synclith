@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
   changeOnServer,
   fillInvoice,
+  inStorage,
   inSync,
   knownVersions,
   originOf,
@@ -12,6 +13,7 @@ import {
 } from './helpers.js';
 
 const SYNC = '**/api/synclith/sync';
+const DATASETS = 15;
 
 /**
  * From now on, connections never say anything. Otherwise the versions they announce may
@@ -24,19 +26,21 @@ test.describe('cache', () => {
   test('a reload confirms versions with one request and downloads nothing', async ({ page }) => {
     await signIn(page);
     await inSync(page);
+    await inStorage(page, DATASETS);
     await silenceEvents(page);
     const requests = watchReference(page);
     const [response] = await Promise.all([page.waitForResponse(SYNC), page.reload()]);
     await inSync(page);
     expect(requests).toHaveLength(1);
     const body = (await response.json()) as { current: string[]; changed: object };
-    expect(body.current).toHaveLength(15);
+    expect(body.current).toHaveLength(DATASETS);
     expect(body.changed).toEqual({});
   });
 
   test('the interface is usable before the server has answered', async ({ page }) => {
     await signIn(page);
     await inSync(page);
+    await inStorage(page, DATASETS);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     await page.route(SYNC, async (route) => {
@@ -69,6 +73,7 @@ test.describe('cache', () => {
   test('contains no credentials', async ({ page, context }) => {
     await signIn(page);
     await inSync(page);
+    await inStorage(page, DATASETS);
     const stored = await storedData(page);
     expect(stored).toContain('Aldermoor Shipping');
     for (const { value } of await context.cookies()) expect(stored).not.toContain(value);
@@ -302,6 +307,7 @@ test.describe('users and permissions', () => {
   test('losing a permission removes the data from screen and storage', async ({ page }) => {
     await signIn(page);
     await inSync(page);
+    await inStorage(page, DATASETS);
     expect(await storedData(page)).toContain('Plant Halden');
     await page.context().request.put(`${new URL(page.url()).origin}/api/lab/role`, {
       data: { role: 'auditor' },
