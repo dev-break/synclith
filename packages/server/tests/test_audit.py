@@ -369,6 +369,34 @@ async def test_slow_loader_does_not_hide_changes_of_others(
     assert [versions[name][-2:] for name in ("first", "second", "slow")] == [".1", ".1", ".0"]
 
 
+@pytest.mark.parametrize("slow_first", [True, False])
+async def test_slow_partition_does_not_hide_changes_of_others(
+    slow_first: bool, inbox: MakeInbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.2)
+    sync, table = build(audit_interval=0.05, audit_repair=True), Table()
+
+    async def load(view: View) -> list[Any]:
+        if view.partition == "globex":
+            return table.load()
+        if counters(sync, "loads")[0] >= 2:
+            await asyncio.sleep(0.3)
+        return []
+
+    sync.register("departments", load, partition=lambda user: user.org)
+    for user in (ALICE, EVE) if slow_first else (EVE, ALICE):
+        await sync.fetch(user, "departments")
+    table.rows.append("unreported")
+    for _ in range(2):
+        assert [view.partition for view in await sync.audit()] == ["globex"]
+    # One line and one count for each audit that has to do without the slow one.
+    assert counters(sync, "load_failures")[0] >= 2
+    async with sync.connect(ALICE, inbox().send):
+        await until(lambda: counters(sync, "unreported_changes")[0] >= 3)
+    assert (await sync.versions(EVE))["departments"].endswith(".1")
+    assert (await sync.versions(ALICE))["departments"].endswith(".0")
+
+
 async def test_callers_that_give_up_do_not_leave_a_thread_each() -> None:
     sync, gate, table = build(), threading.Event(), Table()
 

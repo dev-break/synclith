@@ -7,8 +7,8 @@
 | Клиент, `packages/client/test`       | 196       | Өзек, сақтау орны, қойындылар, арна, транспорт және нақты Python сервері                           |
 | Vue, `packages/vue/test`             | 12        | Composable функциялары, серверде рендерлеу, Pinia, Vuex                                            |
 | React, `packages/react/test`         | 14        | Хуктар, қатаң режим, гидратация, жасырылған мазмұн, Redux, Zustand                                 |
-| Python, `packages/server/tests`      | 280       | Протокол, транзакциялар, өзгерістерді қадағалау, хабарландырулар, HTTP, WebSocket, бірнеше процесс |
-| Node.js, `packages/server-node/test` | 334       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
+| Python, `packages/server/tests`      | 282       | Протокол, транзакциялар, өзгерістерді қадағалау, хабарландырулар, HTTP, WebSocket, бірнеше процесс |
+| Node.js, `packages/server-node/test` | 336       | Дәл сол, Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` және `pg` қолданып                |
 | Сәйкестік, `conformance/test`        | 263       | Әр сервер протоколға қарсы, әр клиент әр сервермен, ортақ дерекқор                                 |
 | Браузер, `e2e`                       | 245       | Екі демо қолданба және барлық үйлесімдегі мысалдар, Chromium, Firefox және WebKit-те               |
 
@@ -67,8 +67,8 @@
 | Жиынтық                                                                    | Нәтиже                            |
 | -------------------------------------------------------------------------- | --------------------------------- |
 | Клиент, Vue және React, Node.js 24.21                                      | 196, 12, 14 өтті                  |
-| Node.js сервері, SQLite және PostgreSQL 17                                 | 334 өтті                          |
-| Python сервері, Python 3.13, SQLite және PostgreSQL 17                     | 278 өтті, 2 өткізіп жіберілді¹    |
+| Node.js сервері, SQLite және PostgreSQL 17                                 | 336 өтті                          |
+| Python сервері, Python 3.13, SQLite және PostgreSQL 17                     | 280 өтті, 2 өткізіп жіберілді¹    |
 | Сәйкестік, SQLite және PostgreSQL 17                                       | 263 өтті                          |
 | Браузер, Chromium 161, Firefox 162, WebKit 27.2                            | 99, 73, 73 өтті                   |
 | Арнайы мүмкіндіктер (accessibility, axe), екі демо қолданбаның барлық беті | бұзушылық жоқ                     |

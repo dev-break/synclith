@@ -27,6 +27,18 @@ const data = async (sync: SynclithServer<User>, who: User, name: string) =>
   JSON.parse((await sync.fetch(who, name))!.data) as unknown;
 const until = (condition: () => boolean) =>
   vi.waitFor(() => expect(condition()).toBe(true), { timeout: 5000, interval: 5 });
+/** Lets time pass while `setTimeout` is faked, until something is done. */
+async function finish<T>(work: Promise<T>): Promise<T> {
+  let isDone = false;
+  const done = () => void (isDone = true);
+  work.then(done, done);
+  for (let turn = 0; !isDone && turn < 1000; turn += 1) {
+    await vi.advanceTimersByTimeAsync(1000);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  expect(isDone).toBe(true);
+  return work;
+}
 const view = (dataset: string) => ({ dataset, partition: null, scope: null });
 
 // At the same time, because an audit waits for a second before it calls something a change.
@@ -406,17 +418,9 @@ describe('regular audits', () => {
     }
     hangs = true;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    let isDone = false;
-    const auditing = Promise.allSettled([1, 2, 3, 4, 5, 6].map(() => sync.audit())).finally(
-      () => (isDone = true),
-    );
-    for (let turn = 0; !isDone && turn < 1000; turn += 1) {
-      await vi.advanceTimersByTimeAsync(1000);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    const audits = [1, 2, 3, 4, 5, 6].map(() => sync.audit());
+    const [first, ...others] = await finish(Promise.allSettled(audits));
     vi.useRealTimers();
-    expect(isDone).toBe(true);
-    const [first, ...others] = await auditing;
     expect(first).toEqual({ status: 'fulfilled', value: [] });
     for (const other of others) {
       expect(String((other as PromiseRejectedResult).reason)).toContain('an earlier audit: a, b');
@@ -465,18 +469,38 @@ describe('regular audits', () => {
     second.rows.push('unreported');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     for (let index = 0; index < 3; index += 1) {
-      let isDone = false;
-      const auditing = sync.audit().finally(() => (isDone = true));
-      for (let turn = 0; !isDone && turn < 1000; turn += 1) {
-        await vi.advanceTimersByTimeAsync(1000);
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      const names = (await auditing).map(({ dataset }) => dataset).sort();
+      const names = (await finish(sync.audit())).map(({ dataset }) => dataset).sort();
       expect(names).toEqual(['first', 'second']);
     }
     vi.useRealTimers();
     expect(counter(sync, 'load_failures')).toBeGreaterThanOrEqual(1);
   });
+
+  it.each([true, false])(
+    'find changes in spite of a slow partition, first: %s',
+    async (isFirst) => {
+      const table = new Table();
+      let isSlow = false;
+      sync = build().dataset('departments', {
+        partition: ({ org }) => org,
+        load: ({ partition }) => {
+          if (partition === 'globex') return table.load();
+          return isSlow ? new Promise((resolve) => setTimeout(() => resolve([]), 90_000)) : [];
+        },
+      });
+      for (const who of isFirst ? [ALICE, EVE] : [EVE, ALICE]) await sync.fetch(who, 'departments');
+      isSlow = true;
+      table.rows.push('unreported');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      for (let index = 0; index < 3; index += 1) {
+        const found = await finish(sync.audit());
+        expect(found.map(({ partition }) => partition)).toEqual(['globex']);
+      }
+      vi.useRealTimers();
+      // One report for each audit that has to do without the slow one.
+      expect(counter(sync, 'load_failures')).toBeGreaterThanOrEqual(3);
+    },
+  );
 
   it('need only short visits to find and repair something', async () => {
     const names = ['a', 'b', 'c', 'd', 'e'];

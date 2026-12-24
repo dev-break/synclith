@@ -166,8 +166,11 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
    * happens.
    */
   readonly #auditing = new Slots(1);
-  /** Datasets whose loader has not returned to an audit yet. */
-  readonly #stuck = new Set<Dataset<P>>();
+  /**
+   * Views whose loader has not returned to an audit yet, with the names of the datasets. Not whole
+   * datasets: a large tenant may be slow, and a small one is not.
+   */
+  readonly #stuck = new Map<string, string>();
   readonly #slots: Slots;
   readonly #hub: Hub<P>;
 
@@ -611,7 +614,7 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
   ): Promise<View[]> {
     if (payloads.length === 0) return [];
     if (this.#stuck.size >= MAX_STUCK_LOADERS) {
-      const names = [...this.#stuck].map(({ name }) => name).sort(byCodePoint);
+      const names = [...new Set(this.#stuck.values())].sort(byCodePoint);
       throw new SynclithError(
         `Loaders have still not returned to an earlier audit: ${names.join(', ')}`,
       );
@@ -633,9 +636,12 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
 
     await new Promise((resolve) => setTimeout(resolve, AUDIT_PAUSE_MS));
     const seen: { payload: Payload<P>; now: string; again: string | null }[] = [];
-    const alreadyStuck = new Set(this.#stuck);
+    const alreadyStuck = new Set(this.#stuck.keys());
+    const isOver = () =>
+      this.#stuck.size >= MAX_STUCK_LOADERS &&
+      [...this.#stuck.keys()].some((key) => !alreadyStuck.has(key));
     for (const { payload, now } of suspects) {
-      if ([...this.#stuck].some((dataset) => !alreadyStuck.has(dataset))) break;
+      if (isOver()) break;
       seen.push({ payload, now, again: await this.#loadForAudit(payload.item) });
     }
     // Read last. A change that was reported is committed together with its version, so if a version
@@ -697,20 +703,24 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
 
   /** Calls the loader. A failure is counted and reported as always, and nothing else. */
   async #loadForAudit(item: ResolvedDataset<P>): Promise<string | null> {
-    const { dataset } = item;
-    if (this.#stuck.has(dataset)) return null;
+    const { dataset, view, scopeDigest } = item;
+    const key = JSON.stringify([dataset.id, view.partition, scopeDigest]);
+    const fail = () => {
+      this.metrics.record('load_failures', 1, { dataset: dataset.name });
+      const error = new SynclithError(`Loading "${dataset.name}" takes too long`);
+      this.report(error, `"${dataset.name}" could not be audited`);
+      return null;
+    };
+    if (this.#stuck.has(key)) return fail();
     return this.#slots.run(async () => {
       const loading = this.#callLoader(item).catch(() => null);
-      const problem = `Loading "${dataset.name}" takes too long`;
       try {
-        return await within(AUDIT_LOAD_TIMEOUT_MS, loading, problem);
-      } catch (error) {
+        return await within(AUDIT_LOAD_TIMEOUT_MS, loading, 'The loader takes too long');
+      } catch {
         // Others can use the slot from here on, even if the loader is still running.
-        this.#stuck.add(dataset);
-        void loading.then(() => this.#stuck.delete(dataset));
-        this.metrics.record('load_failures', 1, { dataset: dataset.name });
-        this.report(error, `"${dataset.name}" could not be audited`);
-        return null;
+        this.#stuck.set(key, dataset.name);
+        void loading.then(() => this.#stuck.delete(key));
+        return fail();
       }
     });
   }

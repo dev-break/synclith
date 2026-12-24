@@ -33,6 +33,7 @@ P = TypeVar("P")
 F = TypeVar("F", bound=Callable[..., Any])
 
 PayloadKey = tuple[str, int, str]
+ViewKey = tuple[int, str | None, str]
 
 PROTOCOL_VERSION = 1
 MAX_DATASETS_PER_REQUEST = 500
@@ -167,8 +168,9 @@ class Synclith(Generic[P]):
         # One audit at a time. Looking for mistakes must not cost more than a few connections,
         # whatever happens.
         self._auditing = asyncio.Lock()
-        # Datasets whose loader has not returned to an audit yet, by registration.
-        self._stuck: dict[int, str] = {}
+        # Views whose loader has not returned to an audit yet, with the names of the datasets.
+        # Not whole datasets: a large tenant may be slow, and a small one is not.
+        self._stuck: dict[ViewKey, str] = {}
         self._load_slots = asyncio.Semaphore(max_concurrent_loads)
         self._hub: Hub[P] = Hub(
             self,
@@ -558,7 +560,7 @@ class Synclith(Generic[P]):
         if not payloads:
             return []
         if len(self._stuck) >= MAX_STUCK_LOADERS:
-            names = ", ".join(sorted(self._stuck.values()))
+            names = ", ".join(sorted(set(self._stuck.values())))
             raise SynclithError(f"Loaders have still not returned to an earlier audit: {names}")
         snapshot = await self._read_for_audit(payloads)
         suspects: list[tuple[_Payload[P], bytes]] = []
@@ -583,7 +585,7 @@ class Synclith(Generic[P]):
         seen: list[tuple[_Payload[P], bytes, bytes | None]] = []
         already_stuck = set(self._stuck)
         for kept, now in suspects:
-            if self._stuck.keys() - already_stuck:
+            if len(self._stuck) >= MAX_STUCK_LOADERS and self._stuck.keys() - already_stuck:
                 break
             seen.append((kept, now, await self._load_for_audit(kept.item)))
         # Read last. A change that was reported is committed together with its version, so if a
@@ -635,24 +637,24 @@ class Synclith(Generic[P]):
 
     async def _load_for_audit(self, item: _Resolved[P]) -> bytes | None:
         """Call the loader. A failure is counted and logged as always, and nothing else."""
-        name, registration = item.dataset.name, item.dataset.registration
-        if registration in self._stuck:
-            return None
-        async with self._load_slots:
-            # In a task of its own. If the loader is cancelled, for whatever reason, the audit
-            # must not be.
-            task = asyncio.create_task(self._call_loader(item))
-            task.add_done_callback(_retrieve)
-            try:
-                await asyncio.wait({task}, timeout=AUDIT_LOAD_TIMEOUT)
-            finally:
-                # Others can use the slot from here on. The loader goes on, because the thread it
-                # may run in cannot be stopped.
-                if not task.done():
-                    self._stuck[registration] = name
-                    task.add_done_callback(lambda _: self._stuck.pop(registration, None))
-        if task.done() and not task.cancelled():
-            return None if task.exception() else task.result()
+        name = item.dataset.name
+        key = (item.dataset.registration, item.view.partition, item.scope_digest)
+        if key not in self._stuck:
+            async with self._load_slots:
+                # In a task of its own. If the loader is cancelled, for whatever reason, the
+                # audit must not be.
+                task = asyncio.create_task(self._call_loader(item))
+                task.add_done_callback(_retrieve)
+                try:
+                    await asyncio.wait({task}, timeout=AUDIT_LOAD_TIMEOUT)
+                finally:
+                    # Others can use the slot from here on. The loader goes on, because the
+                    # thread it may run in cannot be stopped.
+                    if not task.done():
+                        self._stuck[key] = name
+                        task.add_done_callback(lambda _: self._stuck.pop(key, None))
+            if task.done() and not task.cancelled():
+                return None if task.exception() else task.result()
         self.metrics.record("load_failures", dataset=name)
         logger.error(
             "Loading reference dataset %r for an audit was cancelled or takes too long", name
