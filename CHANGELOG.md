@@ -4,7 +4,7 @@ All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 1.1.0 - Unreleased
+## 1.1.0 - 2026-12-24
 
 Synclith becomes an ecosystem: any client works with any server. Three new packages on npm, one documented protocol, and a
 test suite that every implementation has to pass.
