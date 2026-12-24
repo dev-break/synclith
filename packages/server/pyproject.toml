@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "synclith"
-version = "1.3.0"
+version = "1.4.0"
 description = "Reference data, always in sync. Versioning, freshness checks and push notifications for reference data in Python web applications."
 readme = "README.md"
 license = "MIT"
