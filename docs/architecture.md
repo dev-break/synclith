@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TB
   subgraph Browser
-    UI[Vue components<br/>Pinia, Vuex] --> C[Synclith client]
+    UI[Vue or React components<br/>existing stores] --> C[Synclith client]
     C <--> DB[(IndexedDB)]
     C <-. Web Locks<br/>BroadcastChannel .-> T[Other tabs]
   end
@@ -19,13 +19,33 @@ flowchart TB
 ```
 
 **The client** owns the copies in the browser. It shows them immediately, compares versions with the
-server, downloads what is outdated, and tells components about changes. It does not depend on Vue.
+server, downloads what is outdated, and tells components about changes. It does not depend on a framework.
 
 **The server library** knows which datasets exist, who may see them, and which version is current.
 Loading the data stays the job of your code.
 
 **The version table** sits next to your data and is changed by the same transactions. Everything else
 is derived from it.
+
+## Packages
+
+```mermaid
+flowchart TB
+  V["@synclith/vue"] --> C["synclith (npm)<br/>all logic of the client"]
+  R["@synclith/react"] --> C
+  C <== "protocol, version 1" ==> N["@synclith/server (npm)<br/>Node.js"]
+  C <== "protocol, version 1" ==> P["synclith (PyPI)<br/>Python"]
+  N --> D[("the same two tables")]
+  P --> D
+```
+
+| Package            | Registry | Content                                                                 |
+| ------------------ | -------- | ----------------------------------------------------------------------- |
+| `synclith`         | npm      | The client: cache, comparison, notifications, tabs. Needs no framework. |
+| `@synclith/vue`    | npm      | Composables for Vue 3                                                   |
+| `@synclith/react`  | npm      | Hooks for React 18 and 19                                               |
+| `@synclith/server` | npm      | The server for Node.js, for any framework                               |
+| `synclith`         | PyPI     | The server for Python                                                   |
 
 ## Decisions
 
@@ -112,20 +132,37 @@ or closes, and handing over without losing a message. Browsers throttle backgrou
 make this fragile. An idle connection costs the server little (see
 [Benchmarks](benchmarks.md#server)), and the expensive part, the download after a change, is shared.
 
+### One client for all frameworks
+
+Everything that can go wrong in a client is in the core: races between answers, tabs, storage, sessions. It exists once.
+The core offers values that can be read and observed, and an integration connects them to the reactivity of its framework
+in about 100 lines. What several datasets mean together, for example, is decided in the core as well, so `isReady` means the
+same everywhere.
+
+### One protocol, two servers
+
+The server library exists twice, because it has to take part in the transactions of the application, and those are in
+Python or in Node.js. What keeps the two from drifting apart is not discipline but a
+[suite of tests](testing.md#conformance) that knows neither: it runs the same checks against both, and every client against
+every server. Digests and tables are part of the [protocol](protocol.md), so both can also work on one database.
+
+The library for Node.js has three layers: datasets and versions, the protocol in terms of plain values, and adapters for
+`node:http`, `fetch` and `ws` of a few lines each. A framework only ever touches the last one.
+
 ### No dependencies
 
-The npm package has none, and Vue is an optional peer dependency. The Python core uses only the standard
-library. SQLAlchemy and Starlette are needed only by the modules named after them.
+None of the npm packages has any. Vue, React, `ws` and `synclith` itself are peer dependencies of the packages that need
+them. The Python core uses only the standard library. SQLAlchemy and Starlette are needed only by the modules named after
+them.
 
-The npm package contains ES modules only. Every bundler that supports Vue 3 handles them, and Node.js
-20.19 and later can `require()` them.
+The npm packages contain ES modules only. Every current bundler handles them, and Node.js 20.19 and later can `require()` them.
 
 ## Technology
 
 | Choice               | Reason                                                                                       |
 | -------------------- | -------------------------------------------------------------------------------------------- |
 | TypeScript           | Dataset names and types are checked in the application's code.                               |
-| Framework-free core  | Vue needs about 100 lines on top. Other frameworks can be added the same way.                |
+| Framework-free core  | Vue and React need about 100 lines each. Other frameworks can be added the same way.         |
 | Python 3.11 or later | Required by the current releases of SQLAlchemy and Starlette.                                |
 | Starlette            | Serves Starlette and FastAPI directly, and can be mounted in other ASGI applications.        |
 | SQLAlchemy 2         | The most common way to reach PostgreSQL from Python. Sync and async engines work.            |

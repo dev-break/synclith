@@ -66,6 +66,21 @@ export interface Entry {
 
 export type Listener<T> = (value: T) => void;
 
+/** A dataset nobody has asked for yet, or any dataset before somebody has signed in. */
+export const idleState = (name: string): DatasetState => ({
+  name,
+  data: undefined,
+  status: 'idle',
+  freshness: 'none',
+  refreshing: false,
+  version: null,
+  latestVersion: null,
+  source: null,
+  updatedAt: null,
+  confirmedAt: null,
+  error: null,
+});
+
 /** Mutable state of one dataset inside the client. */
 export class Slot {
   readonly name: string;
@@ -100,7 +115,7 @@ export class Slot {
       preload: options.preload ?? true,
       persist: options.persist ?? true,
     };
-    this.state = this.describe(false, () => false);
+    this.state = idleState(name);
     this.reset();
   }
 

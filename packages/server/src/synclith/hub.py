@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
@@ -30,6 +31,8 @@ Send = Callable[[dict[str, Any]], Awaitable[None]]
 Reauthenticate = Callable[[], Awaitable[P | None]]
 
 SEND_TIMEOUT = 10.0
+#: A database connection that is silently gone would otherwise stop all notifications.
+READ_TIMEOUT = 10.0
 
 
 class _Revoked(Exception):
@@ -68,7 +71,16 @@ class Connection(Generic[P]):
         self._outbox: dict[str, str] = {}
         self._announced: dict[str, str] = {}
         self._access_revision: int | None = None
+        # Permissions or datasets have changed. The client gets a new list, whatever comes out.
         self._recheck_access = False
+        # They may have changed. The client gets a new list only if it is another one.
+        self._verify_access = False
+        # When this connection has read the versions, in ticks of the hub, or None while it
+        # reads. Only a poll that began later can know more.
+        self._read_at: int | None = None
+        # No poll has been compared with what this connection has read itself.
+        self.is_unchecked = True
+        self._missed_news = False
         self._authenticated_at = time.monotonic()
         self._resolved = hub.synclith._resolve(principal)
         self.principal = principal
@@ -82,12 +94,33 @@ class Connection(Generic[P]):
         return keys
 
     def registry_changed(self) -> None:
-        self._resolved = self._hub.synclith._resolve(self.principal)
+        # What the datasets are now is looked up together with the principal. A read may be
+        # under way that does not cover the partitions of a new one.
         self._recheck_access = True
         self._wake.set()
 
+    @property
+    def is_reading(self) -> bool:
+        return self._read_at is None
+
+    def is_covered_by(self, partitions: set[str], started_at: int) -> bool:
+        """Whether a poll of these partitions that began at ``started_at`` can tell anything.
+
+        If the client has read the versions later, or belongs to a partition that is missing
+        there, it would be told an older version than the one it has.
+        """
+        return (
+            self._read_at is not None
+            and self._read_at < started_at
+            and self.partitions() <= partitions
+        )
+
+    def ask_again_when_done(self) -> None:
+        self._missed_news = True
+
     def observe(self, snapshot: Snapshot) -> None:
         """Queue whatever differs from what this client already knows."""
+        self.is_unchecked = False
         access_revision = snapshot.revisions.get((access_key(self.identity), ""), 0)
         if self._access_revision is not None and access_revision != self._access_revision:
             self._recheck_access = True
@@ -96,29 +129,41 @@ class Connection(Generic[P]):
         for name, version in self._versions(snapshot).items():
             if self._announced.get(name) != version:
                 self._outbox[name] = version
-        if self._outbox or self._recheck_access:
-            self._wake.set()
+            else:
+                # What is still waiting for a slow client may be outdated by now.
+                self._outbox.pop(name, None)
+        self._wake_if_needed()
 
     def _versions(self, snapshot: Snapshot) -> dict[str, str]:
         return {name: str(item.version(snapshot)) for name, item in self._resolved.items()}
 
+    def _wake_if_needed(self) -> None:
+        if self._outbox or self._recheck_access or self._verify_access:
+            self._wake.set()
+
     async def _announce_all(self, kind: str) -> None:
         # Reading happens after the connection was registered with the hub. A commit is
-        # either visible to this read or observed by a poll; it cannot fall between. The poll
-        # may even be faster than this read, so what it queues meanwhile has to be kept.
+        # either visible to this read or found by a poll that begins later; it cannot fall
+        # between.
         self._outbox.clear()
-        snapshot = await self._hub.synclith.store.read(self.partitions())
+        self._read_at = None
+        self.is_unchecked = True
+        snapshot = await self._hub.read(self.partitions())
+        self._read_at = self._hub.tick()
+        if self._missed_news:
+            self._missed_news = False
+            self._hub.wake()
         access_revision = snapshot.revisions.get((access_key(self.identity), ""), 0)
-        if self._access_revision is not None and self._access_revision > access_revision:
+        if self._access_revision is not None and self._access_revision != access_revision:
+            # Changed again after the principal was looked up, which may therefore be outdated.
             self._recheck_access = True
-        else:
-            self._access_revision = access_revision
+        if kind == "ready" and access_revision > 0:
+            # For the same reason, but the time of the first look is not known. If the
+            # permissions of this identity have never changed, they have not since then either.
+            self._verify_access = True
+        self._access_revision = access_revision
         self._announced = self._versions(snapshot)
-        for name, version in self._announced.items():
-            if self._outbox.get(name) == version:
-                del self._outbox[name]
-        if self._outbox or self._recheck_access:
-            self._wake.set()
+        self._wake_if_needed()
         await self.send(
             {
                 "type": kind,
@@ -137,15 +182,15 @@ class Connection(Generic[P]):
         """Re-run authentication. Returns whether anything the client sees changed."""
         # Reset first: permissions may change once more while authentication is running.
         recheck, self._recheck_access = self._recheck_access, False
+        self._verify_access = False
         self._authenticated_at = time.monotonic()
-        if self._reauthenticate is None:
-            return recheck
-        principal = await self._reauthenticate()
-        if principal is None or self._hub.synclith.identity(principal) != self.identity:
-            raise _Revoked
+        if self._reauthenticate is not None:
+            principal = await self._reauthenticate()
+            if principal is None or self._hub.synclith.identity(principal) != self.identity:
+                raise _Revoked
+            self.principal = principal
         before = self._resolved
-        self.principal = principal
-        self._resolved = self._hub.synclith._resolve(principal)
+        self._resolved = self._hub.synclith._resolve(self.principal)
         return recheck or before != self._resolved
 
     async def run(self) -> None:
@@ -154,11 +199,16 @@ class Connection(Generic[P]):
         try:
             await self._announce_all("ready")
             while True:
-                await _wait(self._wake, hub.heartbeat_interval)
+                due = self._authenticated_at + hub.reauthenticate_interval
+                patience = hub.heartbeat_interval
+                # 0 means at every opportunity, not all the time.
+                if hub.reauthenticate_interval > 0:
+                    patience = max(0.0, min(patience, due - time.monotonic()))
+                await _wait(self._wake, patience)
                 self._wake.clear()
 
-                expired = time.monotonic() - self._authenticated_at > hub.reauthenticate_interval
-                if (self._recheck_access or expired) and await self._refresh_principal():
+                look_again = self._recheck_access or self._verify_access or time.monotonic() >= due
+                if look_again and await self._refresh_principal():
                     await self._announce_all("manifest")
                     continue
 
@@ -200,10 +250,12 @@ class Hub(Generic[P]):
         self._watcher: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake = asyncio.Event()
-        self._last: Snapshot | None = None
+        self._last: tuple[Snapshot, set[str]] | None = None
+        # Orders what happens in this process. Clocks can stand still.
+        self._ticks = itertools.count(1)
 
     def registry_changed(self) -> None:
-        """A dataset was withdrawn while clients are connected."""
+        """The set of datasets has changed while clients are connected."""
         loop = self._loop
         if loop is not None and not loop.is_closed():
             for connection in list(self.connections):
@@ -214,6 +266,13 @@ class Hub(Generic[P]):
         loop = self._loop
         if loop is not None and not loop.is_closed():
             loop.call_soon_threadsafe(self._wake.set)
+
+    def tick(self) -> int:
+        return next(self._ticks)
+
+    async def read(self, partitions: set[str]) -> Snapshot:
+        async with asyncio.timeout(READ_TIMEOUT):
+            return await self.synclith.store.read(partitions)
 
     @contextlib.asynccontextmanager
     async def connect(
@@ -255,21 +314,32 @@ class Hub(Generic[P]):
                 logger.exception("Synclith could not read the version store")
 
     async def _poll(self) -> None:
+        started_at = self.tick()
         partitions: set[str] = set()
         for connection in self.connections:
             partitions |= connection.partitions()
-        snapshot = await self.synclith.store.read(partitions)
+        snapshot = await self.read(partitions)
         self.synclith.metrics.record("polls")
-        # A client that connected during the read may belong to a partition this snapshot
-        # does not contain. Its revisions would look like zero, and the client would be told
-        # an older version than the one it has just received.
-        connections = list(self.connections)
-        behind = {item for item in connections if not item.partitions() <= partitions}
-        if snapshot == self._last and not behind:
-            return
-        # Such a client may still have missed what the others are told now. Forgetting the
-        # snapshot makes the next poll, which covers it, compare everything for everybody.
-        self._last = None if behind else snapshot
-        for connection in connections:
-            if connection not in behind:
-                connection.observe(snapshot)
+        last, self._last = self._last, (snapshot, partitions)
+        has_changed = last is None or snapshot != last[0]
+        # Not only because somebody new is here, whose partition nobody has asked for before.
+        is_news = last is None or _differs(snapshot, *last)
+        for connection in list(self.connections):
+            if connection.is_covered_by(partitions, started_at):
+                if has_changed or connection.is_unchecked:
+                    connection.observe(snapshot)
+            elif is_news:
+                # It knows more than this poll in one respect, and may know less in another.
+                # Without news, the next regular poll is soon enough to find out.
+                if connection.is_reading:
+                    connection.ask_again_when_done()
+                else:
+                    self._wake.set()
+
+
+def _differs(snapshot: Snapshot, earlier: Snapshot, partitions: set[str]) -> bool:
+    """Whether anything has changed in these partitions since an earlier snapshot."""
+    return snapshot.epoch != earlier.epoch or any(
+        key[0] in partitions and earlier.revisions.get(key, 0) != revision
+        for key, revision in snapshot.revisions.items()
+    )

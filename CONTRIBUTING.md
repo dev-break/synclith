@@ -5,7 +5,7 @@ open an issue first, so that nobody writes code that cannot be merged.
 
 ## Setup
 
-You need Node.js 22.12 or later, Python 3.11 or later, and Docker if you want to test against
+You need Node.js 22.18 or later, Python 3.11 or later, and Docker if you want to test against
 PostgreSQL or build the demo images.
 
 ```bash
@@ -17,20 +17,24 @@ python3 -m venv .venv && .venv/bin/pip install -e apps/shared/backend -e package
 ```
 
 ```bash
-npm run build:client
+npm run build:packages
 ```
 
 ## Layout
 
-| Path                              | Content                                              |
-| --------------------------------- | ---------------------------------------------------- |
-| `packages/client`                 | npm package: client engine and Vue integration       |
-| `packages/server`                 | PyPI package: versioning, protocol, notifications    |
-| `protocol`                        | Test vectors both packages have to agree on          |
-| `apps/shared`                     | Interface and business logic of the demo application |
-| `apps/baseline`, `apps/optimized` | The two demos. They contain only what differs        |
-| `site`                            | Website, and the documentation in Russian and Kazakh |
-| `e2e`, `benchmarks`               | Browser tests and measurements                       |
+| Path                              | Content                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| `packages/client`                 | `synclith` on npm: all logic of the client, without a framework         |
+| `packages/vue`, `packages/react`  | `@synclith/vue` and `@synclith/react`: thin integrations                |
+| `packages/server-node`            | `@synclith/server` on npm: the server for Node.js                       |
+| `packages/server`                 | `synclith` on PyPI: the server for Python                               |
+| `protocol`                        | Schema and test vectors that all of them have to agree on               |
+| `conformance`                     | Every client with every server, see its [README](conformance/README.md) |
+| `examples`                        | One application with Vue and React, Express and FastAPI                 |
+| `apps/shared`                     | Interface and business logic of the demo application                    |
+| `apps/baseline`, `apps/optimized` | The two demos. They contain only what differs                           |
+| `site`                            | Website, and the documentation in Russian and Kazakh                    |
+| `e2e`, `benchmarks`               | Browser tests and measurements                                          |
 
 ## Running things
 
@@ -40,15 +44,23 @@ Start a demo with hot reload. It prints the address when it is ready:
 npm run dev optimized
 ```
 
-| Command                                                     | What it runs                                      |
-| ----------------------------------------------------------- | ------------------------------------------------- |
-| `npm test`                                                  | Client tests, including against the Python server |
-| `cd packages/server && ../../.venv/bin/pytest -n auto`      | Server tests on SQLite                            |
-| `npm run build && npm run e2e`                              | Browser tests against production builds           |
-| `npm run lint && npm run typecheck && npm run format:check` | Static checks for TypeScript                      |
-| `.venv/bin/ruff check . && .venv/bin/ruff format --check .` | Static checks for Python                          |
+The same for an [example](examples/README.md), any frontend with any server:
 
-The browser tests need Chromium once: `npx playwright install chromium`.
+```bash
+npm run example -- react node
+```
+
+| Command                                                     | What it runs                            |
+| ----------------------------------------------------------- | --------------------------------------- |
+| `npm test`                                                  | Tests of the npm packages               |
+| `npm run test:conformance`                                  | Every client with every server          |
+| `cd packages/server && ../../.venv/bin/pytest -n auto`      | Tests of the Python package on SQLite   |
+| `npm run build && npm run e2e`                              | Browser tests against production builds |
+| `npm run lint && npm run typecheck && npm run format:check` | Static checks for TypeScript            |
+| `.venv/bin/ruff check . && .venv/bin/ruff format --check .` | Static checks for Python                |
+
+The browser tests need Chromium once: `npx playwright install chromium`. The tests with `better-sqlite3` need its binary:
+`npm rebuild better-sqlite3`.
 
 Server tests also run on PostgreSQL if you point them at a disposable database:
 
@@ -58,6 +70,10 @@ docker run -d --rm --name synclith-pg -e POSTGRES_USER=synclith -e POSTGRES_PASS
 
 ```bash
 cd packages/server && SYNCLITH_TEST_POSTGRES_URL=postgresql+psycopg://synclith:synclith@127.0.0.1:55432/synclith ../../.venv/bin/pytest -n auto
+```
+
+```bash
+SYNCLITH_TEST_POSTGRES_URL=postgresql://synclith:synclith@127.0.0.1:55432/synclith npm run test -w @synclith/server -w @synclith/conformance
 ```
 
 ## Website
@@ -95,8 +111,9 @@ through pull requests, which are squashed: the title becomes the commit message.
 
 - A synchronization bug is fixed together with a test that fails without the fix. Most races can
   be reproduced exactly with `packages/client/test/fake-server.ts`, which holds answers back.
-- Changes to the wire format need a matching change in `docs/protocol.md`, in both packages and
-  in `protocol/version-vectors.json` where it applies.
+- Changes to the wire format need a matching change in `docs/protocol.md`, in `protocol`, in both servers and in the
+  client. The conformance suite shows what is missing.
+- Logic of the client belongs into `packages/client`. An integration connects it to a framework and decides nothing.
 - Performance claims come with a measurement anyone can repeat.
 - The core packages have no runtime dependencies. There has to be a very good reason to add one.
 

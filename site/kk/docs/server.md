@@ -1,5 +1,7 @@
 # Сервер нұсқаулығы {#server-guide}
 
+Бұл бет Python кітапханасы туралы. Node.js үшін [бөлек нұсқаулық](server-node.md) бар.
+
 - [Анықтамалықтар](#datasets)
 - [Нұсқалар қоймасы](#version-stores)
 - [Өзгерістерді анықтау](#detecting-changes)
@@ -189,9 +191,19 @@ async def websocket(socket: WebSocket):
     async def user_again() -> User | None:
         return await authenticate(socket)
 
-    async with sync.connect(user, send, reauthenticate=user_again):
-        async for message in socket.iter_json():
-            ...  # your messages, as before
+    async with sync.connect(user, send, reauthenticate=user_again) as connection:
+
+        async def close_socket() -> None:
+            # Without notifications, the client must not believe that it is connected.
+            await connection.closed.wait()
+            await socket.close(4401 if connection.revoked else 1011)
+
+        closing = asyncio.create_task(close_socket())
+        try:
+            async for message in socket.iter_json():
+                ...  # your messages, as before
+        finally:
+            closing.cancel()
 ```
 
 `sync.connect()` бірден `ready` хабарламасын, одан кейін тек өзгерістерді жібереді. Екінші жартысы

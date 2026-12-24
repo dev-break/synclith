@@ -525,3 +525,54 @@ describe('a message to other tabs that cannot be sent', () => {
     expect(client.get('a').data).toBeUndefined();
   });
 });
+
+describe('a session that was refused', () => {
+  const refuse = async (options: Partial<SynclithOptions<Data>> = {}) => {
+    const server = new FakeServer({ a: 'a', b: 'b' });
+    const client = create(server, { channel: server.channel, ...options });
+    await client.activate('alice');
+    await client.ready();
+    await until(() => client.status.connection === 'connected' && !client.status.syncing);
+    server.error = new SynclithError('unauthorized', 'The session has ended');
+    await client.check().catch(() => undefined);
+    expect(client.status.suspended).toBe(true);
+    return { server, client };
+  };
+
+  it('does not keep data confirmed for good', async () => {
+    const { client } = await refuse({
+      datasets: { a: { policy: 'verify-first' }, b: {} },
+      confirmationTtlMs: 40,
+    });
+    // Nobody is going to say so. The time alone has to be enough.
+    await until(() => client.get('a').status === 'error');
+    expect(client.get('a').data).toBeUndefined();
+    expect(client.get('b')).toMatchObject({ status: 'ready', freshness: 'unconfirmed' });
+    expect(client.status.confirmed).toBe(false);
+  });
+
+  it('does not let a dataset load forever that is needed only now', async () => {
+    const { server, client } = await refuse({ datasets: { a: {}, b: { preload: false } } });
+    const requests = server.requests.length;
+    client.subscribe('b', () => undefined);
+    expect(client.get('b')).toMatchObject({ status: 'error', error: { code: 'unauthorized' } });
+    expect(server.requests).toHaveLength(requests);
+    server.error = null;
+    await client.activate('alice');
+    await until(() => client.get('b').data === 'b');
+    expect(client.get('b').error).toBeNull();
+  });
+
+  it('still shows a copy from the cache to whoever asks later', async () => {
+    const storage = new MemoryStorage();
+    const datasets = { a: {}, b: { preload: false } };
+    const first = create(new FakeServer({ a: 'a', b: 'stored' }), { storage, datasets });
+    await first.activate('alice');
+    await first.load('b');
+    await idle(first);
+    const { client } = await refuse({ storage, datasets });
+    client.subscribe('b', () => undefined);
+    await until(() => client.get('b').status === 'ready');
+    expect(client.get('b')).toMatchObject({ data: 'stored', error: { code: 'unauthorized' } });
+  });
+});

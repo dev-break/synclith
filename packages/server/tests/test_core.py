@@ -205,6 +205,57 @@ async def test_payload_cache_never_crosses_scopes_or_versions() -> None:
     assert (await ask(sync, ALICE, {"d": None}))["changed"]["d"]["data"] == ["alice", 2]
 
 
+async def test_scope_changed_by_the_application_does_not_change_the_data() -> None:
+    """The loader waits for its turn, and gets the scope that the version was made for."""
+    release = asyncio.Event()
+    grants = {"alice": {"read"}, "bob": {"read"}}
+    sync = build(max_concurrent_loads=1)
+
+    async def slow() -> None:
+        await release.wait()
+
+    sync.register("slow", slow)
+    sync.register("d", lambda view: sorted(view.scope), scope=lambda user: grants[user.id])
+    busy = asyncio.create_task(sync.fetch(ALICE, "slow"))
+    await asyncio.sleep(0.01)
+    loading = asyncio.create_task(sync.fetch(ALICE, "d"))
+    await asyncio.sleep(0.01)
+    grants["alice"].add("admin")
+    release.set()
+    await asyncio.gather(busy, loading)
+    answer = await sync.fetch(BOB, "d")
+    assert answer is not None
+    assert json.loads(answer[1]) == ["read"]
+
+
+async def test_dataset_registered_again_does_not_get_the_data_of_its_predecessor() -> None:
+    release = asyncio.Event()
+
+    async def slow() -> str:
+        await release.wait()
+        return "second"
+
+    sync = build()
+
+    async def data() -> str:
+        answer = await sync.fetch(ALICE, "d")
+        assert answer is not None
+        return str(json.loads(answer[1]))
+
+    sync.register("d", lambda: "first")
+    assert await data() == "first"
+    sync.unregister("d")
+    sync.register("d", slow)
+    loading = asyncio.create_task(data())
+    await asyncio.sleep(0.01)
+    sync.unregister("d")
+    sync.register("d", lambda: "third")
+    assert await data() == "third"
+    release.set()
+    assert await loading == "second"
+    assert await data() == "third"
+
+
 async def test_payload_cache_is_bounded() -> None:
     sync = build(payload_cache_size=3)
     sync.register("d", lambda view: view.scope, scope=lambda user: user.id)
@@ -258,6 +309,22 @@ async def test_scope_sets_are_order_independent() -> None:
     assert a == b
 
 
+def test_keys_of_a_scope_are_sorted_as_text() -> None:
+    """They are text in every other language, where 10 comes before 2."""
+    sync = build()
+    numbers = sync._digest("scope", "d", None, {1: "a", 2: {True: 1}, 10: [{3: 1, 20: 2}]})
+    text = sync._digest("scope", "d", None, {"1": "a", "2": {"true": 1}, "10": [{"3": 1, "20": 2}]})
+    assert numbers == text
+    nested = {("menu", frozenset({"write", "read"})), ("bar", frozenset())}
+    assert sync._digest("scope", "d", None, nested) == sync._digest(
+        "scope", "d", None, [["bar", []], ["menu", ["read", "write"]]]
+    )
+    with pytest.raises(TypeError, match="same as text"):
+        sync._digest("scope", "d", None, {1: "a", "1": "b"})
+    with pytest.raises(TypeError):
+        sync._digest("scope", "d", None, object())
+
+
 async def test_versions_do_not_reveal_scopes_or_identities(sync: Synclith[User]) -> None:
     exposed = json.dumps([await sync.versions(ALICE), sync.context_key(ALICE)])
     for secret in ("alice", "acme", "manager"):
@@ -283,6 +350,8 @@ async def test_requests_for_another_context_are_refused(sync: Synclith[User]) ->
     ("change", "code"),
     [
         ({"protocol": 2}, "unsupported_protocol"),
+        ({"protocol": True}, "unsupported_protocol"),
+        ({"context": "\ud800"}, "context_mismatch"),
         ({"known": ["countries"]}, "bad_request"),
         ({"known": {"countries": 5}}, "bad_request"),
         ({"known": {str(index): None for index in range(501)}}, "bad_request"),

@@ -1,0 +1,66 @@
+{
+  "$comment": "What clients have to accept and what they have to refuse, whoever wrote the server. Valid messages follow protocol.schema.json, and unknown properties are ignored.",
+  "syncResponse": {
+    "valid": [
+      {
+        "protocol": 1,
+        "current": [],
+        "changed": {},
+        "ahead": [],
+        "unavailable": [],
+        "failed": []
+      },
+      {
+        "protocol": 1,
+        "current": ["countries"],
+        "changed": { "tax-rates": { "version": "k3v9x2ab.1.0.42", "data": null } },
+        "ahead": ["a"],
+        "unavailable": ["b"],
+        "failed": ["c"],
+        "later": "ignored"
+      }
+    ],
+    "invalid": [
+      null,
+      [],
+      "text",
+      {},
+      { "protocol": 2, "current": [], "changed": {}, "ahead": [], "unavailable": [], "failed": [] },
+      { "protocol": 1, "current": [], "changed": {}, "ahead": [], "unavailable": [] },
+      {
+        "protocol": 1,
+        "current": [1],
+        "changed": {},
+        "ahead": [],
+        "unavailable": [],
+        "failed": []
+      },
+      { "protocol": 1, "current": [], "changed": [], "ahead": [], "unavailable": [], "failed": [] },
+      {
+        "protocol": 1,
+        "current": [],
+        "changed": { "tax-rates": { "data": [] } },
+        "ahead": [],
+        "unavailable": [],
+        "failed": []
+      }
+    ]
+  },
+  "serverMessage": {
+    "valid": [
+      { "type": "ready", "protocol": 1, "heartbeat": 20, "versions": {} },
+      { "type": "manifest", "protocol": 1, "heartbeat": 0.5, "versions": { "a": "e1.1.0.7" } },
+      { "type": "changed", "versions": { "a": "e1.1.0.8" }, "later": "ignored" },
+      { "type": "ping" }
+    ],
+    "invalid": [
+      null,
+      [],
+      {},
+      { "type": "hello", "versions": {} },
+      { "type": "changed" },
+      { "type": "changed", "versions": [] },
+      { "type": "ready", "protocol": 1, "heartbeat": 20, "versions": { "a": 7 } }
+    ]
+  }
+}

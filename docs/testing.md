@@ -2,13 +2,34 @@
 
 ## What runs
 
-| Suite                           | Tests | What it covers                                                                          |
-| ------------------------------- | ----- | --------------------------------------------------------------------------------------- |
-| Client, `packages/client/test`  | 168   | Engine, storage, tabs, channel, transport, Vue, Pinia, Vuex, and the real Python server |
-| Server, `packages/server/tests` | 192   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes     |
-| Browser, `e2e`                  | 67    | Both applications as production builds in Chromium                                      |
+| Suite                                | Tests | What it covers                                                                       |
+| ------------------------------------ | ----- | ------------------------------------------------------------------------------------ |
+| Client, `packages/client/test`       | 196   | Engine, storage, tabs, channel, transport, and the real Python server                |
+| Vue, `packages/vue/test`             | 12    | Composables, rendering on a server, Pinia, Vuex                                      |
+| React, `packages/react/test`         | 14    | Hooks, strict mode, hydration, hidden content, Redux, Zustand                        |
+| Python, `packages/server/tests`      | 232   | Protocol, transactions, tracking, notifications, HTTP, WebSocket, several processes  |
+| Node.js, `packages/server-node/test` | 248   | The same, with Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` and `pg`      |
+| Conformance, `conformance/test`      | 212   | Every server against the protocol, every client with every server, a shared database |
+| Browser, `e2e`                       | 99    | Both demo applications, and the examples in all combinations, in Chromium            |
 
 How to run them is described in [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
+
+## Conformance
+
+Clients and servers in several languages stay compatible only if the same tests judge all of them. The
+[conformance suite](../conformance/README.md) knows nothing about how an implementation is written:
+
+|           | Python server     | Node.js server    |
+| --------- | ----------------- | ----------------- |
+| **Vue**   | 14 scenarios, e2e | 14 scenarios, e2e |
+| **React** | 14 scenarios, e2e | 14 scenarios, e2e |
+
+The scenarios are the same for each combination: signing in and out, changes, reloads without a server, outages, changed
+permissions, another user, critical operations, failing loaders, polling, a new epoch. They read what is on the screen.
+
+The servers are checked from the outside, message by message against the [schema](../protocol/protocol.schema.json). Then a
+Python and a Node.js process share one database, change data at the same time, and replace each other while a client is
+connected. The client must not notice, and must not download anything twice.
 
 ## Where to find a scenario
 
@@ -27,7 +48,9 @@ How to run them is described in [CONTRIBUTING.md](../CONTRIBUTING.md#running-thi
 | Isolation of users                      | `client.test.ts`, `test_core.py`, `test_starlette.py`, `optimized.spec.ts`                               |
 | Browser storage unavailable or full     | `storage.test.ts`, `optimized.spec.ts` "cache"                                                           |
 | Rolled back transactions and savepoints | `test_sqlalchemy.py`                                                                                     |
-| Critical operations with outdated data  | `test_sqlalchemy.py`, `test_starlette.py`, `optimized.spec.ts`, `baseline.spec.ts`                       |
+| Critical operations with outdated data  | `test_sqlalchemy.py`, `test_starlette.py`, `stores.test.ts`, `optimized.spec.ts`, `baseline.spec.ts`     |
+| Any client with any server              | `conformance/test/combinations.ts`, `examples.spec.ts`                                                   |
+| Python and Node.js with one database    | `conformance/test/shared.test.ts`                                                                        |
 | Everything at once, at random           | `chaos.test.ts`                                                                                          |
 
 `chaos.test.ts` deserves a word. It generates sequences of changes, outages, dropped connections, delayed answers and
@@ -36,21 +59,20 @@ older version, and that all of them end up with the latest one.
 
 ## Results
 
-Last complete run on 2026-12-23, on macOS with an Apple M1 Pro:
+Every change is tested by the GitHub workflow on Ubuntu, with Node.js 22, 24 and 26, Python 3.11 to 3.14, PostgreSQL 17, and
+React 18.0 and 19. Last complete run by hand on 2026-12-24, on macOS with an Apple M1 Pro:
 
-| Suite                                               | Result                  |
-| --------------------------------------------------- | ----------------------- |
-| Client, Node.js 24.21                               | 168 passed              |
-| Server, Python 3.13, SQLite and PostgreSQL 17       | 191 passed, 1 skipped¹  |
-| Server, Python 3.11 in Docker, SQLite               | 136 passed, 32 skipped² |
-| Server, Python 3.14 in Docker, SQLite               | 136 passed, 32 skipped² |
-| Browser, Chromium 161                               | 67 passed               |
-| Accessibility (axe), all pages of both applications | no violations           |
-| Docker images behind Traefik with TLS and HTTP/2    | checked by hand         |
+| Suite                                                    | Result                        |
+| -------------------------------------------------------- | ----------------------------- |
+| Client, Vue and React, Node.js 24.21                     | 196, 12, 14 passed            |
+| Node.js server, SQLite and PostgreSQL 17                 | 248 passed                    |
+| Python server, Python 3.13, SQLite and PostgreSQL 17     | 230 passed, 2 skipped¹        |
+| Conformance, SQLite and PostgreSQL 17                    | 212 passed                    |
+| Browser, Chromium 161                                    | 99 passed                     |
+| Accessibility (axe), all pages of both demo applications | no violations                 |
+| Docker images behind Traefik with TLS and HTTP/2         | checked by hand on 2026-12-23 |
 
-¹ The trigger test does not apply to SQLite. ² Tests that need PostgreSQL are skipped, and the examples of the documentation are not collected.
-
-The GitHub workflow has been written and its commands have been run locally. It has not run on GitHub yet.
+¹ Two tests do not apply to SQLite: triggers, and creating tables at the same moment.
 
 ## What testing found
 

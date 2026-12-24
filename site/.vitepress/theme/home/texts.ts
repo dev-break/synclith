@@ -6,7 +6,8 @@ export interface HomeTexts {
   lead: string;
   start: string;
   facts: string;
-  packages: { copy: string; copied: string };
+  /** `uses`: what each package is for, in the order of Packages.vue. */
+  packages: { copy: string; copied: string; uses: string[] };
   stage: {
     title: string;
     hint: string;
@@ -72,8 +73,13 @@ export const TEXTS: Record<Language, HomeTexts> = {
     title: 'Reference data. Always in sync.',
     lead: 'Synclith is an open-source library that keeps reference data in the browser: any data that almost every screen needs and that rarely changes. It appears at once, and updates by itself when somebody changes it.',
     start: 'Get started',
-    facts: 'TypeScript and Vue in the browser, Python on the server. MIT license.',
-    packages: { copy: 'Copy “{command}”', copied: 'Copied' },
+    facts:
+      'Vue, React or plain TypeScript in the browser, Node.js or Python on the server. MIT license.',
+    packages: {
+      copy: 'Copy “{command}”',
+      copied: 'Copied',
+      uses: ['Browser', 'Vue', 'React', 'Node.js', 'Python'],
+    },
     stage: {
       title: 'Change a value on the server',
       hint: 'Pick another value and watch it reach both tabs. Then try the same without a connection.',
@@ -185,7 +191,7 @@ export const TEXTS: Record<Language, HomeTexts> = {
       goodItems: [
         'lists that rarely change but have to be right when they do',
         'applications that stay open all day, in several tabs',
-        'Vue or any other framework, with a Python backend on PostgreSQL or SQLite',
+        'Vue, React or any other framework, with Node.js or Python on PostgreSQL or SQLite',
       ],
       bad: 'No, for',
       badItems: [
@@ -209,8 +215,13 @@ export const TEXTS: Record<Language, HomeTexts> = {
     title: 'Справочники всегда актуальны',
     lead: 'Synclith — открытая библиотека, которая хранит в браузере любые справочники: данные, которые нужны почти на каждом экране и редко меняются. Они появляются сразу, а после изменений обновляются сами.',
     start: 'Начать',
-    facts: 'TypeScript и Vue в браузере, Python на сервере. Лицензия MIT.',
-    packages: { copy: 'Скопировать «{command}»', copied: 'Скопировано' },
+    facts:
+      'Vue, React или чистый TypeScript в браузере, Node.js или Python на сервере. Лицензия MIT.',
+    packages: {
+      copy: 'Скопировать «{command}»',
+      copied: 'Скопировано',
+      uses: ['Браузер', 'Vue', 'React', 'Node.js', 'Python'],
+    },
     stage: {
       title: 'Измените значение на сервере',
       hint: 'Выберите другое значение и посмотрите, как оно дойдёт до обеих вкладок. Потом сделайте то же без связи.',
@@ -319,7 +330,7 @@ export const TEXTS: Record<Language, HomeTexts> = {
       goodItems: [
         'справочники, которые меняются редко, но ошибаться в них нельзя',
         'приложения, открытые весь день и в нескольких вкладках',
-        'Vue или любой другой фреймворк и бэкенд на Python с PostgreSQL или SQLite',
+        'Vue, React или любой другой фреймворк и бэкенд на Node.js или Python с PostgreSQL или SQLite',
       ],
       bad: 'Нет, если это',
       badItems: [
@@ -343,8 +354,13 @@ export const TEXTS: Record<Language, HomeTexts> = {
     title: 'Анықтамалықтар әрқашан өзекті',
     lead: 'Synclith — кез келген анықтамалықты, яғни барлық дерлік экранға керек, бірақ сирек өзгеретін деректерді браузерде сақтайтын ашық кодты кітапхана. Олар бірден көрінеді, ал біреу өзгертсе, өздігінен жаңарады.',
     start: 'Бастау',
-    facts: 'Браузерде TypeScript пен Vue, серверде Python. MIT лицензиясы.',
-    packages: { copy: '«{command}» көшіру', copied: 'Көшірілді' },
+    facts:
+      'Браузерде Vue, React немесе таза TypeScript, серверде Node.js немесе Python. MIT лицензиясы.',
+    packages: {
+      copy: '«{command}» көшіру',
+      copied: 'Көшірілді',
+      uses: ['Браузер', 'Vue', 'React', 'Node.js', 'Python'],
+    },
     stage: {
       title: 'Сервердегі мәнді өзгертіп көріңіз',
       hint: 'Басқа мәнді таңдап, оның екі қойындыға қалай жететінін бақылаңыз. Содан кейін мұны байланыссыз қайталап көріңіз.',
@@ -456,7 +472,7 @@ export const TEXTS: Record<Language, HomeTexts> = {
       goodItems: [
         'сирек өзгеретін, бірақ қателесуге болмайтын анықтамалықтар болса',
         'күні бойы, бірнеше қойындыда ашық тұратын қолданбалар болса',
-        'Vue не басқа фреймворк және PostgreSQL немесе SQLite қолданатын Python бэкенді болса',
+        'Vue, React не басқа фреймворк және PostgreSQL немесе SQLite қолданатын Node.js не Python бэкенді болса',
       ],
       bad: 'Жоқ, егер бұл',
       badItems: [

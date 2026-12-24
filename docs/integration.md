@@ -4,6 +4,8 @@ A plan for an application like the one in the [problem analysis](problem.md): Vu
 15 datasets loaded after sign-in, perhaps an existing WebSocket. Every step can go live on its own and be
 undone on its own. Old and new loading work side by side for as long as you want.
 
+The steps are the same with React, and with a backend in [Node.js](server-node.md). There, triggers take the place of `track()`.
+
 ## Before you start
 
 Find out what you have. The answers decide how much work the rest is.
@@ -106,9 +108,10 @@ The first is simpler if the services share a database, the second if they do not
 
 Before starting, clarify these points:
 
-1. Database and access layer. With anything other than SQLAlchemy on PostgreSQL or SQLite, a
+1. Database and access layer. With anything other than PostgreSQL or SQLite, a
    [version store](../packages/server/src/synclith/store.py) has to be written. It has four methods.
-2. The version of Vue. Vue 3.3 or later can use the composables. Vue 2 can use the client with `bindDatasets`.
+2. The version of the framework. Vue 3.3 and React 18 or later can use the integrations. Others can use the client with
+   `bindDatasets`.
 3. The existing WebSocket: its server, its message format, and how it authenticates.
 4. How users authenticate, and what permissions depend on.
 5. All writers to reference tables, including scripts and administrators.

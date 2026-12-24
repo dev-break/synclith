@@ -1,0 +1,138 @@
+{
+  "$comment": "Shared by the servers in all languages, see \"Digests\" in docs/protocol.md. The members of a set may come in any order.",
+  "contexts": [
+    {
+      "secret": "secret",
+      "identity": "acme:alice",
+      "key": "808df206fcef5d7ff63d3b109fe990c7"
+    },
+    {
+      "secret": "",
+      "identity": "1",
+      "key": "f05ff40867de16c7267f4b44afe033f4"
+    },
+    {
+      "secret": "secret",
+      "identity": "\u00dcn\u00efc\u00f6d\u00e9 \ud83d\ude00 \" \\ / \u007f\u0001\n",
+      "key": "f981bbf696a0abed7f91ea695c3d70bb"
+    },
+    {
+      "secret": "\u043a\u043b\u044e\u0447",
+      "identity": "\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c",
+      "key": "1cf8d892935d1d979e08ceee7741b1b3"
+    }
+  ],
+  "scopes": [
+    {
+      "secret": "secret",
+      "dataset": "departments",
+      "partition": "42",
+      "scope": null,
+      "digest": "ea14cf63bc2f1ba9"
+    },
+    {
+      "secret": "secret",
+      "dataset": "departments",
+      "partition": "",
+      "scope": null,
+      "digest": "2a3285dc919d3132"
+    },
+    {
+      "secret": "secret",
+      "dataset": "limits",
+      "partition": null,
+      "scope": "manager",
+      "digest": "e0b9d88a4007b19f"
+    },
+    {
+      "secret": "secret",
+      "dataset": "limits",
+      "partition": "acme",
+      "scope": "manager",
+      "digest": "9115a604376a401c"
+    },
+    {
+      "secret": "",
+      "dataset": "limits",
+      "partition": null,
+      "scope": ["b", "a", 1, -5, 0.5, true, false, null],
+      "digest": "5cf9a711d59bde3d"
+    },
+    {
+      "secret": "secret",
+      "dataset": "limits",
+      "partition": null,
+      "scope": {
+        "role": "clerk",
+        "org": {
+          "z": 1,
+          "a": []
+        },
+        "Zebra": 0,
+        "\uffff": 1,
+        "\ud83d\ude00": 2
+      },
+      "digest": "0d712b9ac9c37091"
+    },
+    {
+      "secret": "secret",
+      "dataset": "\u0446\u0435\u043d\u044b",
+      "partition": "\u0410\u043b\u043c\u0430\u0442\u044b",
+      "scope": {
+        "\u044f\u0437\u044b\u043a": "\u049b\u0430\u0437\u0430\u049b\u0448\u0430"
+      },
+      "digest": "675ea4305fa172f9"
+    },
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "scope": 9007199254740991,
+      "digest": "11cfacb05688aa94"
+    },
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "scope": {},
+      "digest": "8b522112df51e804"
+    },
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "scope": "",
+      "digest": "56e7ac5725245df9"
+    },
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "scope": 0,
+      "digest": "63ce7017fcb085c0"
+    },
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "scope": false,
+      "digest": "678013ca9f228729"
+    }
+  ],
+  "sets": [
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "members": ["read", "write", "\uffff", "\ud83d\ude00", "Admin"],
+      "digest": "768c65bf877759c3"
+    },
+    {
+      "secret": "secret",
+      "dataset": "d",
+      "partition": null,
+      "members": [10, 9, 1],
+      "digest": "41955d30bb48c0c7"
+    }
+  ]
+}

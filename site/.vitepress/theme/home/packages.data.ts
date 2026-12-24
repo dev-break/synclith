@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { defineLoader } from 'vitepress';
 
-/** Both packages always have the same version, see docs/releasing.md. */
+/** All packages always have the same version, see docs/releasing.md. */
 export interface PackagesData {
   version: string;
 }

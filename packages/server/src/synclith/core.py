@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import hmac
 import inspect
+import itertools
 import json
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -21,6 +23,8 @@ from .version import Version
 
 P = TypeVar("P")
 F = TypeVar("F", bound=Callable[..., Any])
+
+PayloadKey = tuple[str, int, str]
 
 PROTOCOL_VERSION = 1
 MAX_DATASETS_PER_REQUEST = 500
@@ -49,12 +53,16 @@ class Dataset(Generic[P]):
     partition: Callable[[P], str] | None = None
     scope: Callable[[P], Any] | None = None
     access: Callable[[P], bool] | None = None
+    #: Tells it from a dataset that had the same name before.
+    registration: int = 0
 
     def view(self, principal: P) -> View:
         return View(
             self.name,
             None if self.partition is None else str(self.partition(principal)),
-            None if self.scope is None else self.scope(principal),
+            # A copy, because the application may change the original before the loader gets to
+            # see it. The data would no longer be what the version stands for.
+            None if self.scope is None else copy.deepcopy(self.scope(principal)),
         )
 
 
@@ -114,9 +122,10 @@ class Synclith(Generic[P]):
         self._identify = identify
         self._secret = secret.encode() if isinstance(secret, str) else (secret or b"")
         self._datasets: dict[str, Dataset[P]] = {}
-        self._payloads: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+        self._registrations = itertools.count(1)
+        self._payloads: OrderedDict[PayloadKey, bytes] = OrderedDict()
         self._payload_cache_size = payload_cache_size
-        self._loading: dict[tuple[str, str], asyncio.Task[bytes]] = {}
+        self._loading: dict[PayloadKey, asyncio.Task[bytes]] = {}
         self._load_slots = asyncio.Semaphore(max_concurrent_loads)
         self._hub: Hub[P] = Hub(
             self,
@@ -161,7 +170,10 @@ class Synclith(Generic[P]):
         async def loader(view: View) -> Any:
             return await (_call(load, view) if takes_view else _call(load))
 
-        self._datasets[name] = Dataset(name, loader, schema, partition, scope, access)
+        self._datasets[name] = Dataset(
+            name, loader, schema, partition, scope, access, next(self._registrations)
+        )
+        self._hub.registry_changed()
 
     def dataset(self, name: str, **options: Any) -> Callable[[F], F]:
         """Decorator form of :meth:`register`."""
@@ -175,6 +187,8 @@ class Synclith(Generic[P]):
     def unregister(self, name: str) -> None:
         """Withdraw a dataset at runtime. Connected clients drop their copies."""
         del self._datasets[name]
+        for key in [key for key in self._payloads if key[0] == name]:
+            del self._payloads[key]
         self._hub.registry_changed()
 
     @property
@@ -234,7 +248,7 @@ class Synclith(Generic[P]):
         return self._digest("context", self.identity(principal))[:32]
 
     def _digest(self, *parts: Any) -> str:
-        message = json.dumps(parts, sort_keys=True, separators=(",", ":"), default=_encode_set)
+        message = json.dumps(_canonical(parts), sort_keys=True, separators=(",", ":"))
         return hmac.new(self._secret, message.encode(), hashlib.sha256).hexdigest()
 
     def _resolve(self, principal: P) -> dict[str, _Resolved[P]]:
@@ -375,19 +389,21 @@ class Synclith(Generic[P]):
 
     def check_client(self, principal: P, payload: Mapping[str, Any]) -> None:
         """Reject other protocol versions and requests made for a different principal."""
-        if payload.get("protocol") != PROTOCOL_VERSION:
+        protocol = payload.get("protocol")
+        # True == 1, but it is no version.
+        if protocol is True or protocol != PROTOCOL_VERSION:
             raise ProtocolError(
                 "unsupported_protocol", f"This server speaks protocol {PROTOCOL_VERSION}."
             )
         context = payload.get("context")
         if not isinstance(context, str) or not hmac.compare_digest(
-            context.encode(), self.context_key(principal).encode()
+            context.encode(errors="replace"), self.context_key(principal).encode()
         ):
             self.metrics.record("context_mismatches")
             raise ContextMismatchError
 
     async def _payload(self, item: _Resolved[P], version: Version) -> bytes:
-        key = (item.dataset.name, str(version))
+        key = (item.dataset.name, item.dataset.registration, str(version))
         cached = self._payloads.get(key)
         if cached is not None:
             self._payloads.move_to_end(key)
@@ -402,12 +418,12 @@ class Synclith(Generic[P]):
             task.add_done_callback(lambda done: self._finish_load(key, done))
         return await asyncio.shield(task)
 
-    def _finish_load(self, key: tuple[str, str], task: asyncio.Task[bytes]) -> None:
+    def _finish_load(self, key: PayloadKey, task: asyncio.Task[bytes]) -> None:
         self._loading.pop(key, None)
         if not task.cancelled():
             task.exception()  # Mark as retrieved even if every waiting client went away.
 
-    async def _load(self, item: _Resolved[P], key: tuple[str, str]) -> bytes:
+    async def _load(self, item: _Resolved[P], key: PayloadKey) -> bytes:
         name = item.dataset.name
         async with self._load_slots:
             started = asyncio.get_running_loop().time()
@@ -421,7 +437,8 @@ class Synclith(Generic[P]):
         elapsed = asyncio.get_running_loop().time() - started
         self.metrics.record("loads", dataset=name)
         self.metrics.record("load_seconds", elapsed, dataset=name)
-        if self._payload_cache_size > 0:
+        # Not if the dataset was withdrawn in the meantime.
+        if self._payload_cache_size > 0 and self._datasets.get(name) is item.dataset:
             self._payloads[key] = data
             while len(self._payloads) > self._payload_cache_size:
                 self._payloads.popitem(last=False)
@@ -504,16 +521,34 @@ class Synclith(Generic[P]):
         return epoch
 
 
-def _encode_set(value: Any) -> Any:
+def _canonical(value: Any) -> Any:
+    """Turn sets into sorted lists and all keys into text, as other languages see them.
+
+    ``json.dumps()`` sorts keys before it turns them into text. Numbers would then be in
+    another order than in a language where they are text from the start.
+    """
+    if isinstance(value, dict):
+        members = {
+            key if isinstance(key, str) else json.dumps(key): _canonical(member)
+            for key, member in value.items()
+        }
+        if len(members) != len(value):
+            raise TypeError("A scope has keys that are the same as text")
+        return members
+    if isinstance(value, (list, tuple)):
+        return [_canonical(member) for member in value]
     if isinstance(value, (set, frozenset)):
-        return sorted(value)
-    raise TypeError(f"Scope values must be JSON-serializable, got {type(value).__name__}")
+        return [_canonical(member) for member in sorted(value)]
+    return value
 
 
 def _dumps(value: Any, *, allow_nan: bool = True) -> bytes:
-    return json.dumps(
-        value, ensure_ascii=False, separators=(",", ":"), allow_nan=allow_nan
-    ).encode()
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=allow_nan)
+    try:
+        return text.encode()
+    except UnicodeEncodeError:
+        # Half of a surrogate pair. It exists in JSON, but only escaped.
+        return json.dumps(value, separators=(",", ":"), allow_nan=allow_nan).encode()
 
 
 async def _call(function: Callable[..., Any], *args: Any) -> Any:

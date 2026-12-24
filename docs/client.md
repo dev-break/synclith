@@ -6,6 +6,9 @@
 - [Methods](#methods)
 - [Vue](#vue)
 - [Pinia and Vuex](#pinia-and-vuex)
+- [React](#react)
+- [Redux and Zustand](#redux-and-zustand)
+- [Other frameworks](#other-frameworks)
 - [Authentication](#authentication)
 - [Using a WebSocket you already have](#using-a-websocket-you-already-have)
 - [Showing the state of synchronization](#showing-the-state-of-synchronization)
@@ -99,7 +102,13 @@ Rejections are instances of `SynclithError` with a `code`: `network`, `timeout`,
 
 ## Vue
 
+```bash
+npm install synclith @synclith/vue
+```
+
 ```ts
+import { createComposables } from '@synclith/vue';
+
 export const { useDataset, useDatasets, useSyncStatus } = createComposables(reference);
 ```
 
@@ -134,6 +143,12 @@ router.beforeEach(async (to) => {
 });
 ```
 
+**On a server**, the composables return the state before signing in: data belongs to a user and lives in the browser. There,
+a component that calls `useDataset` starts with the same state and shows the data once it has been hydrated, whenever that is.
+A Pinia store that is in use already cannot do that for components that are hydrated later. Let those call `useDataset`
+themselves. If a Pinia store is
+used before rendering, for example in a router guard, call `disposePinia(pinia)` after the request.
+
 ## Pinia and Vuex
 
 **New Pinia stores** can use the composables directly:
@@ -160,10 +175,84 @@ bindDatasets(reference, {
 
 Each function also runs with `undefined` on sign-out. That keeps stores from holding data of a previous user.
 
+## React
+
+```bash
+npm install synclith @synclith/react
+```
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset, useDatasetData, useDatasets, useSyncStatus } = createHooks(reference);
+```
+
+The hooks belong to the client, so names and types are known, and no provider is needed. React 18 and 19 are supported.
+
+```tsx
+function CountrySelect() {
+  const { data: countries, isReady, error } = useDataset('countries', []);
+  if (error && !isReady) return <p>Countries could not be loaded.</p>;
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code}>{name}</option>
+      ))}
+    </select>
+  );
+}
+```
+
+| Hook                              | Returns                                                                                       | Renders again when                 |
+| --------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `useDataset(name, fallback?)`     | `data`, `isReady`, `status`, `freshness`, `refreshing`, `error`, `version`, `check`, `reload` | anything about the dataset changes |
+| `useDatasetData(name, fallback?)` | only the data                                                                                 | the data changes                   |
+| `useDatasets(names)`              | `isReady`, `error` and `states` of several datasets                                           | anything about one of them changes |
+| `useSyncStatus()`                 | the overall state                                                                             | it changes                         |
+
+The fallback is remembered from the first render, so `[]` does not create a new array each time. `check` and `reload` never
+change. All of them can be used in the dependencies of an effect.
+
+**Signing in and out** has nothing to do with components. Call `activate()` and `deactivate()` where your application
+handles its session, not in an effect.
+
+**On a server**, the hooks return the state before signing in: data belongs to a user and lives in the browser. After
+hydration, the cached data appears. In Next.js, the module that calls `createHooks` needs `'use client'`.
+
+## Redux and Zustand
+
+An existing store stays as it is. `bindDatasets` replaces only the code that fills it:
+
+```tsx
+import { bindDatasets } from 'synclith';
+
+bindDatasets(reference, {
+  countries: (data) => reduxStore.dispatch({ type: 'reference/countries', payload: data ?? [] }),
+  'tax-rates': (data) => zustandStore.setState({ rates: data ?? [] }),
+});
+```
+
+Each function also runs with `undefined` on sign-out.
+
+## Other frameworks
+
+The packages for Vue and React contain no logic of their own. They connect three functions of the core to the reactivity of
+the framework, and the same can be done for any other:
+
+```ts
+import { observeDataset, observeDatasets, observeStatus } from 'synclith';
+
+const countries = observeDataset(reference, 'countries');
+const stop = countries.subscribe(() => render(countries.get().data ?? []));
+```
+
+`get()` returns the same object until something changes. `subscribe()` calls the function after every change and returns
+another one that ends it. `observeDatasets` combines several datasets, and `observeStatus` is about the client as a whole.
+
 ## Authentication
 
 **Cookies** need no configuration on the same origin. For another origin set `credentials: 'include'`, and
-`allowed_origins` on the server.
+`allowed_origins` on the server, `allowedOrigins` in Node.js.
 
 **Tokens** are passed as callbacks, so that they can be renewed:
 
@@ -177,7 +266,7 @@ createSynclith<ReferenceData>({
 ```
 
 Browsers cannot set headers on WebSockets. The token is therefore sent in the first message, and the server
-receives it in `authenticate_socket`.
+receives it in `authenticate_socket`, or in Node.js as the second argument of `authenticate`.
 
 ## Using a WebSocket you already have
 
@@ -198,7 +287,7 @@ socket.addEventListener('message', ({ data }) => {
 socket.addEventListener('close', () => notifications.down());
 ```
 
-The [server guide](server.md#using-a-websocket-you-already-have) shows the other half. Reconnecting stays the
+The server guides for [Python](server.md#using-a-websocket-you-already-have) and [Node.js](server-node.md#using-a-websocket-you-already-have) show the other half. Reconnecting stays the
 task of your code. After it, the server sends `ready` and the client catches up.
 
 ## Showing the state of synchronization

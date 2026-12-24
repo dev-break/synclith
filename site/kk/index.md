@@ -38,8 +38,8 @@ app.mount("/api/synclith", create_app(sync, current_user))
 <template #client>
 
 ```ts
+import { createComposables } from '@synclith/vue';
 import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
 
 interface ReferenceData {
   countries: { code: string; name: string }[];

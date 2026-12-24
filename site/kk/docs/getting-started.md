@@ -3,6 +3,10 @@
 Бұл нұсқаулық Synclith-ті SQLAlchemy қолданатын FastAPI қолданбасына және Vue фронтендіне қосуды көрсетеді. Әр
 жақта бір файл жеткілікті.
 
+Кез келген клиент кез келген сервермен жұмыс істейді. React-пен тек [деректер қолданылатын бөлігі](#with-react) басқаша. Node.js үшін
+бірінші бөлімнің орнына [соған арналған нұсқаулықты](server-node.md) ашыңыз. [Мысалдар](../examples/README.md) бір қолданбаны төрт
+үйлесімнің бәрінде көрсетеді.
+
 ## Сервер {#server}
 
 ```bash
@@ -93,13 +97,13 @@ curl --cookie "session=…" http://localhost:8000/api/synclith/manifest
 ## Клиент {#client}
 
 ```bash
-npm install synclith
+npm install synclith @synclith/vue
 ```
 
 ```ts
 // reference.ts
+import { createComposables } from '@synclith/vue';
 import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
 
 interface ReferenceData {
   countries: { code: string; name: string }[];
@@ -169,6 +173,35 @@ const { data: countries, isReady, error } = useDataset('countries', []);
 
 Осымен бітті. Біреу ел туралы жазбаны өзгерткенде, компонент жаңарады.
 
+### React-пен {#with-react}
+
+`@synclith/vue` орнына `@synclith/react` орнатыңыз. `reference.ts` ішінде `createComposables` импортын және соңғы жолды ауыстырыңыз.
+Қалғанының бәрі сол күйінде қалады:
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset, useSyncStatus } = createHooks(reference);
+```
+
+```tsx
+import { useDataset } from './reference';
+
+export function CountrySelect() {
+  const { data: countries, isReady, error } = useDataset('countries', []);
+  if (error && !isReady) return <p>Countries could not be loaded.</p>;
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code} value={code}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+```
+
 ## Қателесуге болмайтын операцияларды қорғау {#protect-what-must-not-go-wrong}
 
 Анықтамалық деректерге тәуелді операциялармен бірге нұсқаларды да жіберіңіз:
@@ -207,5 +240,5 @@ def create_invoice(body: InvoiceIn, user: User = Depends(require_user)):
 3. Бет ашық тұрғанда серверді тоқтатыңыз. Елдер экранда қала береді. Серверді қайта іске қосып, бір елді өзгертіңіз: бет
    өзгерісті қайта жүктеусіз көрсетеді.
 
-Әрі қарай: [клиент нұсқаулығы](client.md), [сервер нұсқаулығы](server.md) немесе
+Әрі қарай: [клиент нұсқаулығы](client.md), [Python](server.md) немесе [Node.js](server-node.md) үшін сервер нұсқаулығы немесе
 [бұрыннан бар қолданбаға енгізу жоспары](integration.md).

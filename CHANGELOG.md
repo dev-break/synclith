@@ -1,8 +1,53 @@
 # Changelog
 
-Both packages share this file and their version number. The format follows
+All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
+
+## 1.1.0 - Unreleased
+
+Synclith becomes an ecosystem: any client works with any server. Three new packages on npm, one documented protocol, and a
+test suite that every implementation has to pass.
+
+### Added
+
+- **`@synclith/react`**: hooks for React 18 and 19
+- **`@synclith/server`**: the server for Node.js, with the features of the Python library. Triggers take the place of
+  `track()`. Adapters for `node:http` (Express,
+  NestJS), `fetch` (Hono, Next.js) and `ws`, and version stores for PostgreSQL and SQLite. It can share a database with
+  servers in Python.
+- **`@synclith/vue`**: the composables, which were part of `synclith` before
+- Client: `observeDataset`, `observeDatasets` and `observeStatus`, for integrations with other frameworks
+- The protocol has a JSON Schema, and describes digests, tables and caching. Vectors and a conformance suite are in the
+  repository.
+- Examples with Vue and React, Express and FastAPI, in all combinations
+
+### Changed
+
+- Client: the core no longer contains anything about Vue. `synclith/vue` still works and has the same content as
+  `@synclith/vue`. It will be removed in 2.0, so please change the import.
+
+### Fixed
+
+- Client: `verify-first` data is withheld once its confirmation has lapsed, also if the session was refused meanwhile
+- Client: a dataset that is needed only after the session was refused reports `unauthorized` instead of loading forever
+- Client: a listener that another one has just removed is no longer called
+- Vue: data that is `null` is shown as `null` and not replaced by the fallback
+- Vue: on a server, components render the state before signing in and never what somebody has activated there. They leave
+  no subscriptions behind. In the browser, they are hydrated with the same state and show the data right afterwards
+- Python: a dataset registered while clients are connected is announced to them at once. One that is registered again under
+  the same name no longer gets the cached data of its predecessor
+- Python: permissions that change while a connection is being authenticated are no longer missed until the next check, and
+  credentials are checked after `reauthenticate_interval` even if heartbeats are rarer
+- Python: a slow look at the version table no longer announces older versions to clients that have just connected, and one
+  that never ends no longer stops all notifications
+- Python: `require_current()` and `bump()` can no longer wait for each other while a dataset has never been changed, and
+  several processes can create the tables at the same moment
+- Python: triggers for tables with long names in other scripts get names of their own. Create them again if you have some
+- Python: numbers as keys in a scope are sorted as text, as the protocol says. Clients download such datasets once more
+- Python: a scope that the application changes while a loader waits no longer affects what others receive
+- Python: names with half of a surrogate pair, `NaN` in a request and `true` as version of the protocol are handled as the
+  protocol says
 
 ## 1.0.1 - 2026-12-23
 

@@ -163,14 +163,29 @@ test('the packages can be copied and lead to their registries', async ({ page, c
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   const packages = page.locator('.packages');
-  await expect(packages.getByRole('link', { name: /^npm \d+\.\d+\.\d+$/ })).toHaveAttribute(
-    'href',
+  const links = packages.getByRole('link');
+  await expect(links).toHaveText([
+    /^\s*Browser \d+\.\d+\.\d+\s*$/,
+    /^\s*Vue \d+\.\d+\.\d+\s*$/,
+    /^\s*React \d+\.\d+\.\d+\s*$/,
+    /^\s*Node\.js \d+\.\d+\.\d+\s*$/,
+    /^\s*Python \d+\.\d+\.\d+\s*$/,
+  ]);
+  const addresses = await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')));
+  expect(addresses).toEqual([
     'https://www.npmjs.com/package/synclith',
-  );
-  await expect(packages.getByRole('link', { name: /^PyPI \d+\.\d+\.\d+$/ })).toHaveAttribute(
-    'href',
+    'https://www.npmjs.com/package/@synclith/vue',
+    'https://www.npmjs.com/package/@synclith/react',
+    'https://www.npmjs.com/package/@synclith/server',
     'https://pypi.org/project/synclith/',
-  );
+  ]);
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const button of await packages.getByRole('button').all()) {
+    // Not cut off by the edge of its box, however long the command is.
+    await button.scrollIntoViewIfNeeded();
+    const [inner, outer] = [await button.boundingBox(), await packages.boundingBox()];
+    expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+  }
   await page.getByRole('button', { name: 'Copy “pip install synclith”' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toHaveCount(1);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('pip install synclith');
@@ -203,7 +218,9 @@ test('of all scripts from outside, only the one of the analytics may run', async
 
 test('diagrams are drawn', async ({ page }) => {
   await page.goto('/docs/architecture');
-  await expect(page.locator('.diagram svg')).toContainText('IndexedDB', { timeout: 15_000 });
+  const diagrams = page.locator('.diagram svg');
+  await expect(diagrams.first()).toContainText('IndexedDB', { timeout: 15_000 });
+  await expect(diagrams.last()).toContainText('@synclith/react');
 });
 
 test('search finds pages in the current language', async ({ page }) => {
@@ -213,7 +230,14 @@ test('search finds pages in the current language', async ({ page }) => {
   await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible();
 });
 
-const PAGES = ['', 'docs/getting-started', 'docs/client', 'docs/architecture', 'docs/benchmarks'];
+const PAGES = [
+  '',
+  'docs/getting-started',
+  'docs/client',
+  'docs/server-node',
+  'docs/architecture',
+  'docs/benchmarks',
+];
 for (const language of ['en', 'ru', 'kk'] as const) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`pages in ${language}, ${colorScheme}: no errors, no violations, no overflow`, async ({
@@ -233,7 +257,8 @@ for (const language of ['en', 'ru', 'kk'] as const) {
       for (const path of PAGES) {
         await page.goto(`/${language === 'en' ? '' : `${language}/`}${path}`);
         await expect(heading(page)).toBeVisible();
-        if (path.endsWith('architecture')) await expect(page.locator('.diagram svg')).toBeVisible();
+        if (path.endsWith('architecture'))
+          await expect(page.locator('.diagram svg')).toHaveCount(2);
         const { violations } = await new AxeBuilder({ page }).exclude('.diagram').analyze();
         expect(violations.map(({ id, nodes }) => [path, id, nodes[0]?.html])).toEqual([]);
         for (const width of [360, 768, 1440]) {

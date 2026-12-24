@@ -1,0 +1,9 @@
+{
+  "extends": "../packages/tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["servers/node", "test", "vitest.config.ts"]
+}

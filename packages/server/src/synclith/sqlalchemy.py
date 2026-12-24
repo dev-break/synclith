@@ -108,6 +108,13 @@ class SQLAlchemyVersionStore:
             await connection.run_sync(self._create)
 
     def _create(self, connection: Connection) -> None:
+        if connection.dialect.name == "postgresql":
+            # Several processes may start at the same moment. Checking whether a table exists
+            # and creating it are two steps, and PostgreSQL would refuse all but one of them.
+            # The name of the lock is the same in the library for Node.js.
+            schema = f'"{self.meta.schema}".' if self.meta.schema else ""
+            lock = func.pg_advisory_xact_lock(func.hashtext(f'{schema}"{self.meta.name}"'))
+            connection.execute(select(lock))
         self.metadata.create_all(connection, tables=[self.versions, self.meta])
         self._ensure_epoch(connection)
 
@@ -172,36 +179,51 @@ class SQLAlchemyVersionStore:
         self, partitions: Collection[str], datasets: Collection[str], tx: Any
     ) -> Snapshot:
         connection = _connection(tx)
-        # A row that does not exist cannot be locked, so make sure it does. On SQLite this
-        # write also takes the database's write lock before anything is read.
-        rows = [
-            {"partition": partition, "dataset": dataset, "revision": 0}
-            for partition in sorted(partitions)
-            for dataset in sorted(datasets)
-        ]
-        if rows:
-            connection.execute(
-                self._insert(connection, self.versions).values(rows).on_conflict_do_nothing()
-            )
-            # Same order as in bump(). Databases with a linguistic collation would otherwise
-            # sort differently from Python, and the two could wait for each other.
-            order: list[Any] = [self.versions.c.partition, self.versions.c.dataset]
-            if connection.dialect.name == "postgresql":
-                order = [column.collate("C") for column in order]
-            connection.execute(
-                select(self.versions.c.revision)
-                .where(
-                    self.versions.c.partition.in_(sorted(partitions)),
-                    self.versions.c.dataset.in_(sorted(datasets)),
-                )
-                .order_by(*order)
-                .with_for_update(read=True)
-            ).all()
+        # Same order as in bump().
+        keys = [(partition, name) for partition in sorted(partitions) for name in sorted(datasets)]
+        # On SQLite, writing takes the write lock of the database before anything is read. That
+        # is all it needs.
+        if connection.dialect.name == "sqlite":
+            self._add_missing(connection, keys)
+        elif self._count(connection, keys) == len(keys):
+            self._share(connection, keys)
+        else:
+            # A row that does not exist cannot be locked, so this makes sure it does. New rows
+            # are locked as well. Creating all of them first would break the order in which
+            # bump() takes its locks, and the two could wait for each other. So it goes one by
+            # one, until every row exists.
+            for key in keys:
+                self._add_missing(connection, [key])
+                self._share(connection, [key])
         snapshot = self._read(connection, partitions)
         if snapshot is None:
             self._ensure_epoch(connection)
             snapshot = self._read(connection, partitions)
         return _require(snapshot)
+
+    def _add_missing(self, connection: Connection, keys: list[RevisionKey]) -> None:
+        if keys:
+            rows = [{"partition": key[0], "dataset": key[1], "revision": 0} for key in keys]
+            insert = self._insert(connection, self.versions).values(rows)
+            connection.execute(insert.on_conflict_do_nothing())
+
+    def _among(self, keys: list[RevisionKey]) -> Any:
+        return and_(
+            self.versions.c.partition.in_(sorted({partition for partition, _ in keys})),
+            self.versions.c.dataset.in_(sorted({dataset for _, dataset in keys})),
+        )
+
+    def _count(self, connection: Connection, keys: list[RevisionKey]) -> int:
+        query = select(func.count()).select_from(self.versions).where(self._among(keys))
+        return int(connection.execute(query).scalar_one())
+
+    def _share(self, connection: Connection, keys: list[RevisionKey]) -> None:
+        # A linguistic collation would sort differently from Python, and from bump().
+        order = [
+            column.collate("C") for column in (self.versions.c.partition, self.versions.c.dataset)
+        ]
+        query = select(self.versions.c.revision).where(self._among(keys)).order_by(*order)
+        connection.execute(query.with_for_update(read=True)).all()
 
     # -- Writes ------------------------------------------------------------------------
 
@@ -406,7 +428,8 @@ def postgres_triggers(
     versions = preparer.format_table(store.versions)
     # PostgreSQL truncates identifiers at 63 bytes, which could make long names collide.
     digest = hashlib.sha256(f"{schema}.{table}.{dataset}".encode()).hexdigest()[:8]
-    name = f"synclith_{table[:30]}_{digest}"
+    start = table.encode()[:30].decode(errors="ignore")
+    name = f"synclith_{start}_{digest}"
     literal = "'" + dataset.replace("'", "''") + "'"
 
     def function(suffix: str, source: str) -> str:

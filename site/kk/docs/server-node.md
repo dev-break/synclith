@@ -1,0 +1,375 @@
+# Node.js үшін сервер нұсқаулығы {#server-guide-for-nodejs}
+
+`@synclith/server` Node.js үшін [Python кітапханасы](server.md) Python үшін істейтінді істейді. Екеуі де бір
+[протоколда](protocol.md) сөйлейді, мүмкіндіктері бірдей, тіпті ортақ дерекқормен жұмыс істей алады. Бұл бетте оны TypeScript немесе
+JavaScript тілінде қалай қолдану керегі түсіндіріледі. Негізіндегі идеялар [Келісімділік](consistency.md) және [Қауіпсіздік](security.md) беттерінде.
+
+- [Жылдам бастау](#quick-start)
+- [Анықтамалықтар](#datasets)
+- [Нұсқалар қоймасы](#version-stores)
+- [Өзгерістерді анықтау](#detecting-changes)
+- [Рұқсаттар](#permissions)
+- [Маңызды операциялар](#critical-operations)
+- [Фреймворктер](#frameworks)
+- [WebSocket](#websockets)
+- [Өзіңізде бар WebSocket-ті пайдалану](#using-a-websocket-you-already-have)
+- [Python-мен бірге](#together-with-python)
+- [Мониторинг](#monitoring)
+- [Опциялар](#options)
+
+## Жылдам бастау {#quick-start}
+
+```bash
+npm install @synclith/server ws pg
+```
+
+```ts
+import { createSynclithServer } from '@synclith/server';
+import { createNodeHandler } from '@synclith/server/node';
+import { PostgresVersionStore } from '@synclith/server/postgres';
+import { attachWebSocket } from '@synclith/server/ws';
+import express from 'express';
+import type { IncomingMessage } from 'node:http';
+import pg from 'pg';
+
+interface User {
+  id: number;
+  orgId: number;
+}
+declare function userFromCookie(cookie: string | undefined): Promise<User | null>;
+
+const pool = new pg.Pool({ query_timeout: 10_000 });
+pool.on('error', (error) => console.error(error)); // a lost connection would end the process
+const store = new PostgresVersionStore(pool);
+await store.createTables();
+
+const sync = createSynclithServer({
+  store,
+  identify: (user: User) => `${user.orgId}:${user.id}`,
+  secret: process.env['SYNCLITH_SECRET']!,
+});
+
+sync.dataset('countries', async () => {
+  const { rows } = await pool.query('SELECT code, name FROM countries ORDER BY name');
+  return rows;
+});
+
+const authenticate = (request: IncomingMessage) => userFromCookie(request.headers.cookie);
+
+const app = express();
+app.use('/api/synclith', createNodeHandler(sync, { authenticate }));
+
+const server = app.listen(8000);
+attachWebSocket(server, sync, { basePath: '/api/synclith', authenticate });
+```
+
+Қолданбаңыз жүйеге кірген пайдаланушыны сипаттайтын жерде `sync.contextKey(user)` мәнін қайтарыңыз. Клиент оны `activate()`
+функциясына береді.
+
+Node.js 20.19 немесе одан кейінгі нұсқасы қажет. Пакеттің тәуелділіктері жоқ. `ws` WebSocket үшін, `pg` PostgreSQL үшін керек.
+
+## Анықтамалықтар {#datasets}
+
+```ts
+sync.dataset('price-lists', {
+  schema: 2, // structure of the data
+  partition: (user) => user.orgId, // versioned separately per organization
+  scope: (user) => user.role, // content depends on the role
+  access: (user) => user.canSeePrices, // otherwise the dataset does not exist
+  load: ({ partition, scope }) => loadPriceLists(Number(partition), scope),
+});
+```
+
+Жүктегіш JSON түрінде жазуға болатын кез келген мәнді немесе оның промисін қайтарады. `NaN`, `Map` және JSON білдіртпей өзгертіп
+жіберетін басқа мәндер қабылданбайды. Деректер барлығына бірдей болса, бір функцияның өзі жеткілікті.
+
+**Нені қайда көрсету керек?**
+
+| Деректер                                       | Не қолдану керек                                          |
+| ---------------------------------------------- | --------------------------------------------------------- |
+| барлығына бірдей                               | ештеңе                                                    |
+| тенантқа тиесілі                               | `partition`. Өзгеріс тек сол тенантқа әсер етеді.         |
+| рөлге, тілге, рұқсаттар жиынына қарай өзгереді | `scope`. Кез келген JSON мәні немесе `Set`.               |
+| әр пайдаланушыда әртүрлі                       | `scope: (user) => user.id` немесе оларды мүлде кэштемеңіз |
+| кейбір пайдаланушыларға көрінбеуі керек        | `access`                                                  |
+
+Жүктегіштер бөлім мен қолжетімділік аясын алады, ал пайдаланушыны ешқашан алмайды. [Неліктен](security.md#loaders-cannot-leak-between-users)
+`partition`, `scope` және `access` асинхронды болмауы керек. Оларға қажеттінің бәрін `authenticate` ішінде жүктеңіз.
+
+## Нұсқалар қоймасы {#version-stores}
+
+**`PostgresVersionStore`** ревизияларды деректеріңіздің жанындағы екі шағын кестеде сақтайды. Оларды `await store.createTables()`
+арқылы жасаңыз, ол бұрыннан барына тиіспейді, немесе `postgresTables()` қайтаратын командаларды миграцияға қосыңыз.
+
+**`SqliteVersionStore`** дәл соны `node:sqlite` және `better-sqlite3` үшін істейді:
+
+```ts
+import { SqliteVersionStore } from '@synclith/server/sqlite';
+import { DatabaseSync } from 'node:sqlite';
+
+const db = new DatabaseSync('app.db');
+db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL');
+const store = new SqliteVersionStore(db);
+store.createTables();
+```
+
+**`MemoryVersionStore`** әдепкі бойынша қолданылады. Ол жалғыз процестің кодында немесе конфигурациясында тұратын деректерге жарайды.
+Әр қайта іске қосу жаңа эпоханы бастайды, сондықтан клиенттер бәрін бір рет жүктеп алады.
+
+Басқа дерекқор үшін `VersionStore` интерфейсін іске асырыңыз. Онда төрт әдіс бар.
+
+## Өзгерістерді анықтау {#detecting-changes}
+
+### Айқын түрде {#explicitly}
+
+Деректер мен олардың нұсқасын бір транзакцияда өзгертіңіз:
+
+```ts
+await sync.transaction(async (tx) => {
+  await tx.query('UPDATE countries SET name = $1 WHERE code = $2', [name, code]);
+  await sync.bump('countries', { tx });
+});
+```
+
+`sync.transaction()` транзакцияны бекітеді, ал функция қате шығарса, кері қайтарады және бекітілген бойда өзгерісті хабарлайды.
+Транзакцияларды өзіңіз басқарсаңыз, олар орындалатын клиентті беріңіз:
+
+```ts
+await client.query('BEGIN');
+await client.query('DELETE FROM countries WHERE code = $1', [code]);
+await sync.bump('countries', { tx: client });
+await client.query('COMMIT');
+sync.nudge(); // optional, otherwise the change is found within a second
+```
+
+`sync.bump('departments', { partition: 42, tx })` бір бөлімді өзгертеді, ал `partition` көрсетілмесе немесе `null` болса, барлығын. Транзакциядан тыс
+`bump()` қате шығарады: нұсқа деректерден бұрын көрінсе, клиенттер ескі деректерді сақтап қалар еді.
+
+SQLite-пен бәрі синхронды, `transaction()` функциясына берілетін функция да:
+
+```ts
+sync.transaction((tx) => {
+  tx.prepare('UPDATE countries SET name = ? WHERE code = ?').run(name, code);
+  sync.bump('countries', { tx });
+});
+```
+
+`BEGIN` мен `COMMIT` командаларын өзіңіз жазсаңыз, олардың арасында ештеңе күтпеңіз. Сол қосылымдағы жүктегіштер әлі бекітілмеген
+деректерді көріп қояр еді.
+
+### ORM арқылы {#with-an-orm}
+
+`tx` ретінде транзакция ішінде PostgreSQL командасын орындап, жолдарын қайтаратын `query(text, values)` әдісі бар кез келген нысан
+жарайды. TypeORM-дегі `EntityManager` нысанында ол бар. Басқалары үшін бір жолдық функция жеткілікті, міне, Prisma мысалы:
+
+```ts
+await prisma.$transaction(async (transaction) => {
+  await transaction.country.update({ where: { code }, data: { name } });
+  await sync.bump('countries', {
+    tx: { query: (text, values = []) => transaction.$queryRawUnsafe(text, ...values) },
+  });
+});
+```
+
+Біздің тесттер тек `pg` пакетін қамтиды.
+
+### Триггерлер арқылы {#with-triggers}
+
+Python кітапханасындағы `track()` функциясының баламасы жоқ, өйткені барлығы қолданатын ORM жоқ. Триггерлер соны олардың кез келгені
+үшін істейді, сонымен бірге басқа сервистердің, скрипттердің және адамдардың өзгерістерін де байқайды:
+
+```ts
+import { postgresTriggers } from '@synclith/server/postgres';
+
+for (const statement of postgresTriggers({
+  table: 'departments',
+  dataset: 'departments',
+  partitionColumn: 'org_id',
+})) {
+  await pool.query(statement);
+}
+```
+
+Бұл командаларды миграцияға қосыңыз. Триггерлер әр жолға емес, әр SQL командасына бір рет іске қосылады. Бір кесте үшін не
+триггерлерді, не `bump()` функциясын қолданыңыз.
+
+## Рұқсаттар {#permissions}
+
+Рұқсаттар әр сұраныста тексеріледі. Өзгеріс ашық беттерде бірден күшіне енуі үшін, ол туралы сол транзакцияда хабарлаңыз:
+
+```ts
+await sync.transaction(async (tx) => {
+  await tx.query('UPDATE users SET role = $1 WHERE id = $2', ['auditor', user.id]);
+  await sync.accessChanged(sync.identity(user), { tx });
+});
+```
+
+## Маңызды операциялар {#critical-operations}
+
+```ts
+import { StaleReferenceError } from '@synclith/server';
+
+app.post('/api/invoices', async (request, response) => {
+  await sync.transaction(async (tx) => {
+    await sync.requireCurrent(user, request.body.versions, { datasets: ['tax-rates'], tx });
+    // Read the rate, calculate, insert the invoice.
+  });
+  response.sendStatus(201);
+});
+
+app.use((error: unknown, _request: Request, response: Response, next: NextFunction) => {
+  if (error instanceof StaleReferenceError) response.status(error.status).json(error.toJSON());
+  else next(error);
+});
+```
+
+Оны транзакцияда бірінші болып шақырыңыз және операция тәуелді болатынның бәрін тізіп шығыңыз. Нұсқа болмаса, ескірсе немесе
+пайдаланушы қолжетімділіктен айырылса, ол қате шығарады. Транзакция аяқталғанша нұсқалар өзгере алмайды.
+
+Анықтамалықты оны тексерген транзакцияның ішінде өзгертпеңіз. Ондай екі транзакция бір мезгілде бірін-бірі күтіп қалар еді де,
+PostgreSQL олардың бірін тоқтатар еді.
+
+## Фреймворктер {#frameworks}
+
+Кітапхананың өзі ешқандай фреймворкті білмейді. Оны барлығымен үш шағын адаптер байланыстырады.
+
+**Express, NestJS, Connect, `node:http`:** `@synclith/server/node` модуліндегі `createNodeHandler`. Сұраныс денесін `express.json()`
+бұрын оқып қойса да, кедергі болмайды. NestJS-те `main.ts` ішінде `app.use('/api/synclith', handler)` шақырыңыз.
+
+**Hono, Next.js, Bun, Deno:** `@synclith/server/fetch` модуліндегі `createFetchHandler` `Request` қабылдап, `Response` қайтарады:
+
+```ts
+import { createFetchHandler } from '@synclith/server/fetch';
+import { Hono } from 'hono';
+
+const app = new Hono();
+const handler = createFetchHandler(sync, {
+  basePath: '/api/synclith',
+  authenticate: (request) => userFromCookie(request.headers.get('cookie') ?? undefined),
+});
+app.all('/api/synclith/*', (c) => handler(c.req.raw));
+```
+
+**Fastify және қалғанының бәрі:** `createProtocolHandler` қарапайым мәндермен жұмыс істейді. `authenticate` екінші аргумент ретінде
+бергеніңізді алады:
+
+```ts
+import { createProtocolHandler } from '@synclith/server';
+import fastify from 'fastify';
+import type { FastifyRequest } from 'fastify';
+
+const answer = createProtocolHandler(sync, {
+  basePath: '/api/synclith',
+  authenticate: (request: FastifyRequest) => userFromCookie(request.headers.cookie),
+});
+
+const app = fastify();
+app.all('/api/synclith/*', async (request, reply) => {
+  const { status, headers, body } = await answer(
+    {
+      method: request.method,
+      path: request.url,
+      header: (name) => request.headers[name]?.toString(),
+      json: () => request.body,
+    },
+    request,
+  );
+  return reply.code(status).headers(headers).send(body);
+});
+```
+
+`authenticate` пайдаланушыны қайтарады, ал ешкім жүйеге кірмесе, `null` қайтарады. Мәртебесі 401 немесе 403 болатын қате де соны
+білдіреді. Басқа қателердің бәрі `onError` функциясына хабарланады, ал клиент егжей-тегжейсіз 500 мәртебесін алады. Жауаптар жақсы сығылады. Мұны проксиге тапсырыңыз.
+
+## WebSocket {#websockets}
+
+`attachWebSocket` қосылымдарды `<basePath>/events` мекенжайында қабылдайды. Фреймворкіңіздің middleware функциялары оларды көрмейді,
+сондықтан `authenticate` сұраныс тақырыптарымен жұмыс істеуі керек. Пайдаланушылар аутентификациядан тақырып арқылы өтсе, оның орнына
+бірінші хабарламадағы токенді қолданыңыз, өйткені браузерлер WebSocket қосылымына тақырып қоса алмайды:
+
+```ts
+const detach = attachWebSocket(server, sync, {
+  basePath: '/api/synclith',
+  authenticate: (_request, token) => userFromToken(token),
+  allowedOrigins: ['https://app.example.com'],
+});
+
+process.on('SIGTERM', () => {
+  detach(); // clients connect to the next process
+  server.close();
+});
+```
+
+Әдепкі бойынша тек қолданба жұмыс істейтін origin беттері қосыла алады. Прокси бастапқы `Host` мәнін беріп отыруы керек.
+[Неліктен](security.md#websocket)
+
+Сол модульдегі `serveWebSocket` бұрын қабылданған сокетті, мысалы `@fastify/websocket` немесе өзіңіздің `WebSocketServer` бергенін
+алады. `ws` жасамаған сокеттер үшін `@synclith/server` ішінде `openSocketSession` бар.
+
+**Серверде басқа WebSocket бұрыннан бар ма?** Онда `attachWebSocket` орнына осы екеуінің бірін қолданыңыз. Node.js әр қосылым туралы
+әр кітапханадан сұрайды, ал олардың көбі өздеріне тиесілі емес мекенжайларға да жауап береді. Бір қосылымға берілген екі жауап оны бұзады
+немесе процесті аяқтайды.
+
+WebSocket-сіз де бәрі жұмыс істейді. Клиентте `channel: false` орнатыңыз, сонда ол серверді мерзімді түрде сұрап тұрады.
+
+## Өзіңізде бар WebSocket-ті пайдалану {#using-a-websocket-you-already-have}
+
+```ts
+const connection = sync.connect(
+  user,
+  (message) => socket.send(JSON.stringify({ synclith: message })),
+  { reauthenticate: () => userFromCookie(request.headers.cookie) },
+);
+socket.on('close', () => connection.close());
+// Without notifications, the client must not believe that it is connected.
+void connection.closed.then((reason) => socket.close(reason === 'revoked' ? 4401 : 1011));
+```
+
+Бірінші хабарлама — `ready`, одан кейін тек өзгерістер келеді. Екінші жартысы
+[клиент нұсқаулығында](client.md#using-a-websocket-you-already-have) көрсетілген.
+
+## Python-мен бірге {#together-with-python}
+
+Екі тілдегі серверлер бір дерекқорды пайдаланып, бір клиенттерге қызмет көрсете алады, мысалы қолданба бірінен екіншісіне көшіп жатқанда.
+Ол үшін мыналар қажет:
+
+- бірдей `secret`,
+- әр анықтамалықтың бірдей атауы, `schema`, `partition` және `scope` мәндері, сондай-ақ бірдей `identify`,
+- бірдей деректерді қайтаратын жүктегіштер.
+
+Сонда біреуі бекіткен өзгерісті екіншісі де хабарлайды, ал клиенттер қайсысымен сөйлесіп тұрғанын байқамайды. Тесттер мұны PostgreSQL
+және SQLite үшін тексереді.
+
+## Мониторинг {#monitoring}
+
+`sync.metrics.snapshot()` осы процестің есептегіштерін қайтарады, ал `onEvent` оларды бір-бірлеп хабарлайды. Атаулары
+[Python-дағымен бірдей](server.md#monitoring).
+
+```ts
+const sync = createSynclithServer({
+  identify: (user: User) => user.id,
+  onEvent: (name, { amount }) => events.labels(name).inc(amount),
+  onError: (error, message) => logger.error({ error }, message),
+});
+```
+
+`onError` нәтижесін ешкім күтпейтін қателерді, мысалы жүктегіштің сәтсіздігін алады. Әдепкі бойынша олар `console.error` ішіне түседі.
+`sync.connections.length` дәл қазір қанша клиент қосылып тұрғанын көрсетеді.
+
+## Опциялар {#options}
+
+| Опция                      | Әдепкі мәні     | Мағынасы                                                                                            |
+| -------------------------- | --------------- | --------------------------------------------------------------------------------------------------- |
+| `store`                    | жад             | Ревизиялар қайда сақталады                                                                          |
+| `identify`                 | міндетті        | Пайдаланушының тұрақты идентификаторы, тенантты қоса алғанда                                        |
+| `secret`                   |                 | Браузерлер көретін дайджесттердің кілті. Оны міндетті түрде орнатыңыз.                              |
+| `payloadCacheSize`         | 256             | Жадта сақталатын серияланған анықтамалықтар саны. Кілті — нұсқа, сондықтан олар ешқашан ескірмейді. |
+| `maxConcurrentLoads`       | 8               | Бір мезгілде жұмыс істейтін жүктегіштер саны. Қосылымдар пулының көлемінен аз болсын.               |
+| `pollIntervalMs`           | 1000            | Нұсқалар кестесі қаншалықты жиі қаралады                                                            |
+| `heartbeatIntervalMs`      | 20 000          | Бос тұрған қосылымдарға хабарлама қаншалықты жиі жіберіледі                                         |
+| `reauthenticateIntervalMs` | 60 000          | Қосылымның тіркелгі деректері қанша уақыттан кейін қайта тексеріледі                                |
+| `onEvent`                  |                 | Әр метриканы алады                                                                                  |
+| `onError`                  | `console.error` | Ешкім күтпейтін қателерді алады                                                                     |
+
+**Дерекқорды сақтық көшірмеден қалпына келтіргеннен кейін** `await sync.rotateEpoch()` шақырыңыз. Әйтпесе ревизиялар басқа мазмұнмен
+қайталанып, клиенттер оны байқамас еді.

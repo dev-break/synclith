@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import subprocess
 import sys
 import threading
@@ -373,6 +374,79 @@ async def test_checks_and_changes_lock_in_the_same_order(
         thread.start()
     await asyncio.to_thread(lambda: [thread.join() for thread in threads])
     assert failures == []
+
+
+async def test_checks_and_changes_lock_in_the_same_order_while_rows_are_missing(
+    engine: Engine, sessions: sessionmaker[Session]
+) -> None:
+    store = SQLAlchemyVersionStore(engine)
+    store.create_tables()
+    failures: list[Exception] = []
+
+    def run(sync: Synclith[User], names: list[str], change: bool, start: threading.Barrier) -> None:
+        start.wait(5)
+        try:
+            with sessions.begin() as session:
+                if change:
+                    sync.bump(*names, tx=session)
+                else:
+                    with contextlib.suppress(StaleReferenceError):
+                        sync.require_current(ALICE, {}, datasets=names, tx=session)
+        except OperationalError as error:
+            failures.append(error)
+
+    for index in range(25):
+        sync: Synclith[User] = Synclith(store, identify=lambda user: user.id)
+        names = [f"{letter}{index}" for letter in "abcdef"]
+        for name in names:
+            sync.register(name, list)
+        # Only the first one has ever changed.
+        with sessions.begin() as session:
+            sync.bump(names[0], tx=session)
+        start = threading.Barrier(4)
+        threads = [
+            threading.Thread(target=run, args=(sync, names, number % 2 == 0, start))
+            for number in range(4)
+        ]
+        for thread in threads:
+            thread.start()
+        await asyncio.to_thread(lambda running=threads: [thread.join() for thread in running])
+    assert failures == []
+
+
+def test_several_processes_can_create_the_tables_at_the_same_moment(engine: Engine) -> None:
+    for index in range(10):
+        start = threading.Barrier(4)
+        failures: list[Exception] = []
+
+        def create(prefix: str, start: threading.Barrier, failures: list[Exception]) -> None:
+            store = SQLAlchemyVersionStore(engine, prefix=prefix)
+            start.wait(5)
+            try:
+                store.create_tables()
+            except Exception as error:
+                failures.append(error)
+
+        if engine.dialect.name == "sqlite":
+            pytest.skip("SQLite has one writer at a time, and its own way to wait for it")
+        threads = [
+            threading.Thread(target=create, args=(f"s{index}_", start, failures)) for _ in range(4)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert failures == []
+
+
+def test_triggers_have_names_of_their_own_however_long_the_name_of_the_table_is() -> None:
+    store = SQLAlchemyVersionStore(create_engine("sqlite://"))
+    for table in ("справочник_подразделений_компании", "таблица", "a" * 60):
+        statements = postgres_triggers(store, table, "d", partition_column="org")
+        names = [re.match(r'CREATE TRIGGER "?([^" ]+)', sql) for sql in statements]
+        found = [name[1] for name in names if name]
+        assert len({name.encode()[:63] for name in found}) == 4
+        assert all(len(name.encode()) <= 63 for name in found)
 
 
 async def test_tracked_commit_notifies_connected_clients(

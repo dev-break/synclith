@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type the version to publish. It has to match both packages.
+        description: Type the version to publish. It has to match all packages.
         required: true
       registry:
         description: Where to publish. "github" only creates the release, for a version that is already published.
@@ -28,8 +28,7 @@ jobs:
           VERSION: ${{ inputs.confirm }}
         run: |
           test "$(node -p "require('./packages/client/package.json').version")" = "$VERSION"
-          grep -qx "version = \"$VERSION\"" packages/server/pyproject.toml
-          grep -qx "__version__ = \"$VERSION\"" packages/server/src/synclith/__init__.py
+          node scripts/versions.mjs
       - name: Look for the version in the changelog
         env:
           VERSION: ${{ inputs.confirm }}
@@ -50,8 +49,9 @@ jobs:
           node-version: 26
           registry-url: https://registry.npmjs.org
       - run: npm ci --ignore-scripts
-      - run: npm run build:client
-      - run: npm publish -w synclith
+      - run: npm run build:packages
+      # Skips what is published already, so it can be repeated if one package fails.
+      - run: node scripts/publish.mjs
 
   pypi:
     needs: verify
@@ -70,6 +70,8 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: packages/server/dist
+          # So that the workflow can be started again if something else has failed.
+          skip-existing: true
 
   github:
     needs: [verify, npm, pypi]

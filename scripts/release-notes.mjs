@@ -10,6 +10,10 @@ const section = changelog
   .split(/^## /m)
   .slice(1)
   .find((text) => text.split(/\s/, 1)[0] === version);
+if (section && /unreleased/i.test(section.split('\n', 1)[0])) {
+  console.error(`CHANGELOG.md has no date for version ${version} yet.`);
+  process.exit(1);
+}
 const notes = section?.slice(section.indexOf('\n')).trim();
 if (!notes) {
   console.error(`CHANGELOG.md says nothing about version ${version}.`);

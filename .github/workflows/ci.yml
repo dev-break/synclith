@@ -33,19 +33,30 @@ jobs:
       - run: npm ci --prefix site --ignore-scripts
       # The integration tests run the client against the real server library.
       - run: pip install -e "packages/server[fastapi,sqlalchemy]" "uvicorn[standard]"
+      - run: npm run check:versions
       - run: npm run format:check
-      - run: npm run build:client
+      - run: npm run build:packages
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:docs
-      - run: npm test -w synclith -- --coverage
+      - run: npm test -w synclith -w @synclith/vue -w @synclith/react -- --coverage
         env:
           SYNCLITH_PYTHON: python
-      - run: npm run check:package -w synclith
+      - run: npm run check:packages
+      - run: npm run check:install
+      - name: Test the hooks with the oldest version of React they support
+        run: |
+          npm install --prefix "$RUNNER_TEMP/react" --ignore-scripts react@18.0.0 react-dom@18.0.0
+          npm test -w @synclith/react
+        env:
+          SYNCLITH_REACT: ${{ runner.temp }}/react/node_modules
       - uses: actions/upload-artifact@v7
         with:
           name: coverage-client
-          path: packages/client/coverage/lcov.info
+          path: |
+            packages/client/coverage/lcov.info
+            packages/vue/coverage/lcov.info
+            packages/react/coverage/lcov.info
 
   server:
     name: Server library, Python ${{ matrix.python }}
@@ -88,6 +99,64 @@ jobs:
       - run: python -m build && twine check --strict dist/*
         working-directory: packages/server
 
+  server-node:
+    name: Server library, Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    services: &postgres
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: synclith
+          POSTGRES_PASSWORD: synclith
+          POSTGRES_DB: synclith
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=en-US
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U synclith" --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # The only dependency of the tests that has to be compiled or downloaded.
+      - run: npm rebuild better-sqlite3
+      - run: npm test -w @synclith/server -- --coverage
+        env:
+          SYNCLITH_TEST_POSTGRES_URL: postgresql://synclith:synclith@localhost:5432/synclith
+      - uses: actions/upload-artifact@v7
+        if: matrix.node == 26
+        with:
+          name: coverage-server-node
+          path: packages/server-node/coverage/lcov.info
+
+  conformance:
+    name: Protocol conformance
+    runs-on: ubuntu-latest
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: npm ci --ignore-scripts
+      - run: pip install -e "packages/server[starlette,sqlalchemy]" "uvicorn[standard]" "psycopg[binary]"
+      - run: npm run build:packages
+      # Every client with every server, and servers in different languages with one database.
+      - run: npm run test:conformance
+        env:
+          SYNCLITH_PYTHON: python
+          SYNCLITH_TEST_POSTGRES_URL: postgresql://synclith:synclith@localhost:5432/synclith
+
   e2e:
     name: End-to-end tests
     runs-on: ubuntu-latest
@@ -101,7 +170,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci --ignore-scripts
-      - run: pip install -e "packages/server[starlette,sqlalchemy]" -e apps/shared/backend
+      - run: pip install -e "packages/server[fastapi,sqlalchemy]" -e apps/shared/backend
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
@@ -167,7 +236,7 @@ jobs:
 
   sonarqube:
     name: SonarQube
-    needs: [client, server]
+    needs: [client, server, server-node]
     # Pull requests from forks and from Dependabot have no access to the secrets. They are
     # analyzed once they are in main.
     if: >-
@@ -183,7 +252,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: coverage-client
-          path: coverage/client
+          path: coverage/packages
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-server-node
+          path: coverage/server-node
       - uses: actions/download-artifact@v8
         with:
           name: coverage-server

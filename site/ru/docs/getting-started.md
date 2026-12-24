@@ -3,6 +3,10 @@
 В этом руководстве Synclith добавляется в приложение на FastAPI с SQLAlchemy и фронтендом на Vue. С каждой
 стороны достаточно одного файла.
 
+Любой клиент работает с любым сервером. С React отличается только [часть, где используются данные](#with-react). Для Node.js вместо
+первого раздела откройте [руководство для него](server-node.md). [Примеры](../examples/README.md) показывают одно и то же приложение во
+всех четырёх сочетаниях.
+
 ## Сервер {#server}
 
 ```bash
@@ -93,13 +97,13 @@ curl --cookie "session=…" http://localhost:8000/api/synclith/manifest
 ## Клиент {#client}
 
 ```bash
-npm install synclith
+npm install synclith @synclith/vue
 ```
 
 ```ts
 // reference.ts
+import { createComposables } from '@synclith/vue';
 import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
 
 interface ReferenceData {
   countries: { code: string; name: string }[];
@@ -169,6 +173,35 @@ const { data: countries, isReady, error } = useDataset('countries', []);
 
 Это всё. Когда кто-нибудь изменит страну, компонент обновится.
 
+### С React {#with-react}
+
+Установите `@synclith/react` вместо `@synclith/vue`. В `reference.ts` замените импорт `createComposables` и последнюю строку. Остальное не
+меняется:
+
+```tsx
+import { createHooks } from '@synclith/react';
+
+export const { useDataset, useSyncStatus } = createHooks(reference);
+```
+
+```tsx
+import { useDataset } from './reference';
+
+export function CountrySelect() {
+  const { data: countries, isReady, error } = useDataset('countries', []);
+  if (error && !isReady) return <p>Countries could not be loaded.</p>;
+  return (
+    <select disabled={!isReady}>
+      {countries.map(({ code, name }) => (
+        <option key={code} value={code}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+```
+
 ## Защитите то, где ошибка недопустима {#protect-what-must-not-go-wrong}
 
 Передавайте версии вместе с операциями, которые зависят от справочных данных:
@@ -207,5 +240,5 @@ def create_invoice(body: InvoiceIn, user: User = Depends(require_user)):
 3. Остановите сервер, не закрывая страницу. Страны останутся на экране. Снова запустите сервер и измените одну из них:
    страница покажет изменение без перезагрузки.
 
-Дальше: [руководство по клиенту](client.md), [руководство по серверу](server.md) или
+Дальше: [руководство по клиенту](client.md), руководство по серверу для [Python](server.md) или [Node.js](server-node.md) или
 [план для существующего приложения](integration.md).

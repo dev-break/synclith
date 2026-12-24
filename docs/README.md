@@ -4,10 +4,12 @@ Easier to read, with search, and also in Russian and Kazakh: <https://synclith.d
 
 ## Use it
 
-- [Getting started](getting-started.md): both libraries in an application, step by step
-- [Client guide](client.md): options, states, Vue, Pinia, Vuex, tabs, monitoring
-- [Server guide](server.md): datasets, versions, change detection, critical operations, deployment
-- [Adopting Synclith gradually](integration.md): a plan for an existing Vue and Python system
+- [Getting started](getting-started.md): client and server in an application, step by step
+- [Client guide](client.md): options, states, Vue, React, existing stores, tabs, monitoring
+- [Server guide](server.md) for Python: datasets, versions, change detection, critical operations, deployment
+- [Server guide for Node.js](server-node.md): the same, for Express, Fastify, NestJS, Hono and others
+- [Examples](../examples/README.md): one application with Vue or React, and with Express or FastAPI
+- [Adopting Synclith gradually](integration.md): a plan for an existing system
 
 ## Understand it
 
@@ -21,6 +23,7 @@ Easier to read, with search, and also in Russian and Kazakh: <https://synclith.d
 
 - [Benchmarks](benchmarks.md): results, method, and how to measure your own system
 - [Testing](testing.md): what is covered and how to run it
+- [Conformance](../conformance/README.md): how all implementations are kept compatible
 
 ## Run it
 

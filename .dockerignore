@@ -1,9 +1,14 @@
 **
 !package.json
 !package-lock.json
-!packages/client/package.json
+!packages/*/package.json
+!packages/tsconfig.base.json
 !packages/client/tsconfig*.json
 !packages/client/src
+!packages/vue/tsconfig*.json
+!packages/vue/src
+!conformance/package.json
+!examples/*/package.json
 !packages/server/pyproject.toml
 !packages/server/README.md
 !packages/server/LICENSE

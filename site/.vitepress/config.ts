@@ -21,7 +21,7 @@ interface Texts {
 
 /** Pages of the documentation by group. */
 const PAGES = [
-  ['getting-started', 'client', 'server', 'integration'],
+  ['getting-started', 'client', 'server', 'server-node', 'integration'],
   ['problem', 'architecture', 'protocol', 'consistency', 'security'],
   ['benchmarks', 'testing'],
   ['demos', 'production', 'limitations'],
@@ -31,13 +31,14 @@ const TEXTS: Record<Language, Texts> = {
   en: {
     label: 'English',
     description:
-      'Synclith keeps any kind of reference data in the browser and in sync with the server. For Vue, TypeScript and Python.',
+      'Synclith keeps any kind of reference data in the browser and in sync with the server. For Vue, React and TypeScript, with Node.js or Python.',
     nav: ['Documentation', 'Demo'],
     groups: ['Use it', 'Understand it', 'Check it', 'Run it'],
     pages: [
       'Getting started',
       'Client guide',
-      'Server guide',
+      'Server guide, Python',
+      'Server guide, Node.js',
       'Gradual adoption',
       'Problem analysis',
       'Architecture',
@@ -59,13 +60,14 @@ const TEXTS: Record<Language, Texts> = {
   ru: {
     label: 'Русский',
     description:
-      'Synclith хранит в браузере любые справочники и следит, чтобы они совпадали с данными на сервере. Для Vue, TypeScript и Python.',
+      'Synclith хранит в браузере любые справочники и следит, чтобы они совпадали с данными на сервере. Для Vue, React и TypeScript, с сервером на Node.js или Python.',
     nav: ['Документация', 'Демо'],
     groups: ['Использование', 'Устройство', 'Проверка', 'Запуск'],
     pages: [
       'Начало работы',
       'Клиент',
-      'Сервер',
+      'Сервер на Python',
+      'Сервер на Node.js',
       'Постепенное внедрение',
       'Анализ проблемы',
       'Архитектура',
@@ -110,13 +112,14 @@ const TEXTS: Record<Language, Texts> = {
   kk: {
     label: 'Қазақша',
     description:
-      'Synclith кез келген анықтамалықты браузерде сақтап, оның сервердегі дерекпен сәйкестігін қадағалайды. Vue, TypeScript және Python үшін.',
+      'Synclith кез келген анықтамалықты браузерде сақтап, оның сервердегі дерекпен сәйкестігін қадағалайды. Vue, React және TypeScript үшін, сервері Node.js немесе Python.',
     nav: ['Құжаттама', 'Демо'],
     groups: ['Қолдану', 'Құрылымы', 'Тексеру', 'Іске қосу'],
     pages: [
       'Жұмысты бастау',
       'Клиент',
-      'Сервер',
+      'Python сервері',
+      'Node.js сервері',
       'Біртіндеп енгізу',
       'Мәселені талдау',
       'Архитектура',

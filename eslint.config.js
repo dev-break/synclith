@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import reactHooks from 'eslint-plugin-react-hooks';
 import vue from 'eslint-plugin-vue';
 import globals from 'globals';
 import ts from 'typescript-eslint';
@@ -42,6 +43,14 @@ export default ts.config(
       'vue/require-default-prop': 'off',
       'vue/attributes-order': 'off',
     },
+  },
+  {
+    files: ['packages/react/**', 'examples/react/**', 'conformance/test/apps/react.tsx'],
+    ...reactHooks.configs.flat.recommended,
+  },
+  {
+    files: ['examples/node/**'],
+    rules: { 'no-console': 'off' },
   },
   {
     files: ['scripts/**', 'benchmarks/**', 'e2e/**', 'site/scripts/**'],

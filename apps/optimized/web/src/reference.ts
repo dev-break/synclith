@@ -1,6 +1,6 @@
 import type { ReferenceData } from '@halden/ui';
 import { createSynclith } from 'synclith';
-import { createComposables } from 'synclith/vue';
+import { createComposables } from '@synclith/vue';
 import { openSocket } from './lab-socket.js';
 
 /** The complete client-side setup of Synclith in this application. */

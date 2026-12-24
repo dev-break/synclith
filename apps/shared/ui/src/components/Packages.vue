@@ -2,7 +2,7 @@
 import { version } from '../../../../../packages/client/package.json';
 import { useApp } from '../app-state.js';
 
-/** Where to get the library this demo is about. Both packages have the same version. */
+/** Where to get the library this demo is about. All packages have the same version. */
 const isOptimized = useApp().gateway.mode === 'optimized';
 </script>
 
