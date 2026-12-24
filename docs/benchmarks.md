@@ -92,6 +92,23 @@ One committed change, with every connected client downloading it afterwards:
 
 <!-- results:end -->
 
+## Between processes
+
+How long it takes until one process announces what another one has committed, without and with
+[signals of PostgreSQL](server.md#signals-of-postgresql). 40 commits each, on 2026-12-24, with PostgreSQL 17 in Docker on the same
+computer:
+
+| Processes                     | Median |    p95 |
+| ----------------------------- | -----: | -----: |
+| look at the table each second | 417 ms | 998 ms |
+| tell each other               |   5 ms |  35 ms |
+
+The computer was busy with other things. The medians of three runs were between 417 and 632 ms, and between 5 and 18 ms.
+
+```bash
+.venv/bin/python benchmarks/signals.py postgresql+psycopg://user:password@localhost/disposable
+```
+
 ## Reading the results
 
 **The benefit is one round trip and the queries.** With a filled cache, the page does not wait for reference data. What

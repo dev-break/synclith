@@ -4,6 +4,16 @@ All packages share this file and their version number. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Servers: with PostgreSQL, **processes tell each other about changes at once**, instead of within a second. The option is
+  `notify=True` of `SQLAlchemyVersionStore` in Python and `notify: true` of `PostgresVersionStore` in Node.js, and it is off by
+  default. It uses `LISTEN` and `NOTIFY`, takes one more connection per process while clients are connected, and works between both
+  languages. Polling goes on in case a signal is lost. A connection that delivers nothing, for example through PgBouncer in
+  transaction mode, is noticed and reported. New counters: `signals` and `listen_failures`.
+
 ## 1.3.0 - 2026-12-24
 
 ### Added

@@ -212,6 +212,10 @@ Servers that share a database agree on two tables, `synclith_versions` and `sync
 The revision of a dataset is the sum of its `*` row and the row of its partition. Rows are increased by the transaction
 that changes the data, and locked in the order of partition and dataset, sorted by code point.
 
+With PostgreSQL, the same transaction may run `NOTIFY` on the channel `synclith_versions`, the name of the table without its schema.
+The message is empty. Servers that `LISTEN` read the table at once instead of with their next poll. Nobody may rely on it: signals
+get lost with a connection, and other servers may not send any.
+
 ## Changes to the protocol
 
 Receivers ignore properties they do not know, so adding one is compatible. Anything else takes a new number for

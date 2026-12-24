@@ -14,6 +14,8 @@ TypeScript or JavaScript. For the ideas behind it, read [Consistency](consistenc
 - [WebSockets](#websockets)
 - [Using a WebSocket you already have](#using-a-websocket-you-already-have)
 - [Together with Python](#together-with-python)
+- [Several server processes](#several-server-processes)
+
 - [Monitoring](#monitoring)
 - [Options](#options)
 
@@ -418,6 +420,34 @@ one to the other. They need
 
 A change committed by one is then announced by the other, and clients do not notice which one they talk to. The tests cover
 this for PostgreSQL and SQLite.
+
+## Several server processes
+
+All processes use the same database and the same `secret`. Each one looks at the version table once per second (`pollIntervalMs`)
+while clients are connected to it, so changes made by another process are announced within about a second.
+
+### Signals of PostgreSQL
+
+With PostgreSQL, processes can tell each other about a change at once:
+
+```ts
+const store = new PostgresVersionStore(pool, { notify: true });
+```
+
+The transaction that changes a version then announces it with `NOTIFY`, and every process that has clients listens. In
+[our measurement](benchmarks.md#between-processes), this takes a few milliseconds instead of half a second. Polling goes on, and finds
+whatever could not be heard. You can make it rarer, with `pollIntervalMs: 30_000` for example. A change then takes that long only if its signal
+was lost.
+
+- All processes need the option, also those that only write. Pass it to [`postgresTriggers()`](#with-triggers)
+  as well, with `store: { notify: true }`, and create the triggers again.
+- Listening keeps one connection of the pool while clients are connected, so allow for one more. It has to lead to PostgreSQL directly, or through a pooler in session mode. PgBouncer in transaction mode loses
+  signals. Synclith notices that, reports it, and counts `listen_failures`.
+- PostgreSQL does not allow `NOTIFY` in transactions with a two-phase commit.
+- A signal says nothing about what has changed. Whoever may connect to the database can send one. All it causes is a look at the
+  version table.
+
+With another database, or messaging of your own, call `sync.nudge()` when it reports a change.
 
 ## Monitoring
 

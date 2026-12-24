@@ -106,6 +106,12 @@ export interface VersionStore<Tx = any, Own = Tx> {
    * Optional, for audits that repair what they find.
    */
   bumpAlone?(keys: readonly RevisionKey[]): Awaitable<void>;
+  /**
+   * Calls `onChange` whenever another process may have committed something, and once when it begins
+   * to hear of it. It runs until `signal` is aborted, and rejects when it can no longer hear
+   * anything. Optional. Polling goes on in any case.
+   */
+  listen?(onChange: () => void, signal: AbortSignal): Promise<void>;
   /** Runs `work` in a transaction. Optional, for `sync.transaction()`. */
   transaction?<T>(work: (tx: Own) => Awaitable<T>): Awaitable<T>;
 }

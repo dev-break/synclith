@@ -57,12 +57,14 @@ class User:
     grants: frozenset[str]
 
 
-store = SQLAlchemyVersionStore(engine)
+# With signals, polls are so rare that only a signal can bring the news.
+SIGNALS = os.environ.get("SIGNALS") == "1"
+store = SQLAlchemyVersionStore(engine, notify=SIGNALS)
 sync: Synclith[User] = Synclith(
     store,
     identify=lambda user: f"{user.org}:{user.name}",
     secret="conformance",
-    poll_interval=0.05,
+    poll_interval=60 if SIGNALS else 0.05,
     heartbeat_interval=0.25,
 )
 

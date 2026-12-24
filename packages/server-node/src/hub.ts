@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SynclithServer, View } from './core.js';
+import { SynclithError } from './errors.js';
 import type { Awaitable, Snapshot } from './store.js';
 import { accessKey, ALL_PARTITIONS, partitionKey } from './store.js';
-import { MAX_TIMER_MS, within } from './time.js';
+import { Signal, within } from './time.js';
 
 /*
  * Notifications are never produced by application code. The hub watches the version store and
@@ -56,39 +57,11 @@ export interface Resolved {
 }
 
 const SEND_TIMEOUT_MS = 10_000;
+/** Time until the next attempt to hear of changes in other processes. */
+const FIRST_RETRY_MS = 1000;
+const LAST_RETRY_MS = 60_000;
 /** A connection to the database that is silently gone would otherwise stop all notifications. */
 export const READ_TIMEOUT_MS = 10_000;
-
-/** Wakes up one waiting loop. */
-class Signal {
-  #isSet = false;
-  #notify: (() => void) | null = null;
-
-  set(): void {
-    this.#isSet = true;
-    this.#notify?.();
-  }
-
-  clear(): void {
-    this.#isSet = false;
-  }
-
-  /** Waits until the signal is set, but no longer than `ms`. */
-  async wait(ms: number): Promise<void> {
-    if (this.#isSet) return;
-    await new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        this.#notify = null;
-        resolve();
-      };
-      const timer = setTimeout(done, Math.min(ms, MAX_TIMER_MS));
-      // Sockets keep the process alive as long as there is somebody to talk to.
-      timer.unref();
-      this.#notify = done;
-    });
-  }
-}
 
 /**
  * One attached client.
@@ -370,6 +343,8 @@ export class Hub<P> {
   readonly #auditRepair: boolean;
   /** Exists only while somebody is connected, so nothing has to be started or stopped. */
   #watcher: Signal | null = null;
+  /** Ends listening when everybody has left. */
+  #listening: AbortController | null = null;
   readonly #everybodyLeft = new Signal();
   #isAuditing = false;
   /**
@@ -419,6 +394,11 @@ export class Hub<P> {
       this.#watcher = new Signal();
       this.#last = null;
       void this.#watch(this.#watcher);
+      if (this.sync.store.listen) {
+        const listening = new AbortController();
+        this.#listening = listening;
+        void this.#outside(() => this.#listen(listening.signal));
+      }
     }
     this.#everybodyLeft.clear();
     if (this.#auditIntervalMs > 0 && !this.#isAuditing) void this.#outside(() => this.#audit());
@@ -433,6 +413,8 @@ export class Hub<P> {
     const watcher = this.#watcher;
     this.#watcher = null;
     watcher?.set();
+    this.#listening?.abort();
+    this.#listening = null;
     this.#everybodyLeft.set();
   }
 
@@ -449,6 +431,38 @@ export class Hub<P> {
         this.sync.metrics.record('poll_failures');
         this.sync.report(error, 'the version store could not be read');
       }
+    }
+  }
+
+  /**
+   * Looks at the store as soon as another process says that it has changed something. Polling goes
+   * on. It finds what was committed while nobody could be heard.
+   */
+  async #listen(signal: AbortSignal): Promise<void> {
+    const hasEnded = new Signal();
+    signal.addEventListener('abort', () => hasEnded.set(), { once: true });
+    const onSignal = () => {
+      if (signal.aborted) return;
+      this.sync.metrics.record('signals');
+      this.wake();
+    };
+    let delay = FIRST_RETRY_MS;
+    while (!signal.aborted) {
+      const beganAt = performance.now();
+      try {
+        await this.sync.store.listen!(onSignal, signal);
+        if (!signal.aborted) throw new SynclithError('The version store has stopped listening');
+      } catch (error) {
+        if (signal.aborted) return;
+        this.sync.metrics.record('listen_failures');
+        this.sync.report(
+          error,
+          'changes in other processes are not heard of at once, only with the next poll',
+        );
+      }
+      if (performance.now() - beganAt > LAST_RETRY_MS) delay = FIRST_RETRY_MS;
+      await hasEnded.wait(delay);
+      delay = Math.min(2 * delay, LAST_RETRY_MS);
     }
   }
 

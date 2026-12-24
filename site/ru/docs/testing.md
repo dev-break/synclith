@@ -7,9 +7,9 @@
 | Клиент, `packages/client/test`       | 196   | Движок, хранилище, вкладки, канал, транспорт и настоящий сервер на Python                       |
 | Vue, `packages/vue/test`             | 12    | Composables, рендеринг на сервере, Pinia, Vuex                                                  |
 | React, `packages/react/test`         | 14    | Хуки, строгий режим, гидратация, скрытое содержимое, Redux, Zustand                             |
-| Python, `packages/server/tests`      | 283   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
-| Node.js, `packages/server-node/test` | 337   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
-| Соответствие, `conformance/test`     | 263   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
+| Python, `packages/server/tests`      | 320   | Протокол, транзакции, отслеживание изменений, уведомления, HTTP, WebSocket, несколько процессов |
+| Node.js, `packages/server-node/test` | 355   | То же самое с Express, Fastify, Hono, `node:sqlite`, `better-sqlite3` и `pg`                    |
+| Соответствие, `conformance/test`     | 279   | Каждый сервер против протокола, каждый клиент с каждым сервером, общая база данных              |
 | Браузер, `e2e`                       | 245   | Оба демо-приложения и примеры во всех сочетаниях, в Chromium, Firefox и WebKit                  |
 
 Как их запускать, описано в [CONTRIBUTING.md](../CONTRIBUTING.md#running-things).
@@ -52,6 +52,7 @@
 | Изменения, о которых никто не сообщил       | `test_audit.py`, `audit.test.ts`, `stores.test.ts`                                                       |
 | Любой клиент с любым сервером               | `conformance/test/combinations.ts`, `examples.spec.ts`                                                   |
 | Python и Node.js с одной базой данных       | `conformance/test/shared.test.ts`                                                                        |
+| Сигналы между процессами                    | `test_listen.py`, `listen.test.ts`, `conformance/test/shared.test.ts`                                    |
 | Всё сразу, в случайном порядке              | `chaos.test.ts`                                                                                          |
 
 О `chaos.test.ts` стоит сказать отдельно. Он генерирует последовательности изменений, сбоев, оборванных
@@ -67,9 +68,9 @@
 | Набор                                                 | Результат                    |
 | ----------------------------------------------------- | ---------------------------- |
 | Клиент, Vue и React, Node.js 24.21                    | 196, 12, 14 пройдено         |
-| Сервер на Node.js, SQLite и PostgreSQL 17             | 337 пройдено                 |
-| Сервер на Python 3.13, SQLite и PostgreSQL 17         | 281 пройдено, 2 пропущено¹   |
-| Соответствие, SQLite и PostgreSQL 17                  | 263 пройдено                 |
+| Сервер на Node.js, SQLite и PostgreSQL 17             | 355 пройдено                 |
+| Сервер на Python 3.13, SQLite и PostgreSQL 17         | 318 пройдено, 2 пропущено¹   |
+| Соответствие, SQLite и PostgreSQL 17                  | 279 пройдено                 |
 | Браузер, Chromium 161, Firefox 162, WebKit 27.2       | 99, 73, 73 пройдено          |
 | Доступность (axe), все страницы обоих демо-приложений | нарушений нет                |
 | Docker-образы за Traefik с TLS и HTTP/2               | проверено вручную 2026-12-23 |

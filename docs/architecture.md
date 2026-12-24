@@ -72,8 +72,9 @@ triggers the query immediately, so only changes made elsewhere wait up to a seco
 index lookup of a few rows. [Benchmarks](benchmarks.md) shows what it costs.
 
 We did not include a Redis transport. Polling the table is simpler, has been tested with several
-processes, and is fast enough for reference data. If you need less delay between processes, call
-`sync.nudge()` from any signal you already have.
+processes, and is fast enough for reference data. If you need less delay between processes, PostgreSQL can [signal](server.md#signals-of-postgresql)
+changes. These signals only say when to look. The table still says what is current, so losing one costs time and nothing else.
+With anything else, call `sync.nudge()` from any signal you already have.
 
 ### Integers for versions, not hashes or timestamps
 

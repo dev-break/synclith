@@ -9,8 +9,9 @@ has to be announced, whatever is not does not exist.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 from sqlalchemy import (
@@ -31,6 +32,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session, SessionTransaction, attributes
 
+from .listen import DRIVERS, listen
 from .store import MemoryVersionStore, RevisionKey, Snapshot, new_epoch, partition_key
 
 if TYPE_CHECKING:
@@ -56,6 +58,9 @@ class SQLAlchemyVersionStore:
         metadata: Pass your own ``MetaData`` to manage the tables with Alembic.
         schema: Optional database schema for the tables.
         prefix: Table name prefix.
+        notify: Tell other processes about a change with ``NOTIFY`` of PostgreSQL, and hear of
+            theirs with ``LISTEN``, instead of waiting for the next poll. Takes one more
+            connection per process while clients are connected. All processes need it.
     """
 
     def __init__(
@@ -65,6 +70,7 @@ class SQLAlchemyVersionStore:
         metadata: MetaData | None = None,
         schema: str | None = None,
         prefix: str = "synclith_",
+        notify: bool = False,
     ) -> None:
         if engine.dialect.name not in ("postgresql", "sqlite"):
             raise NotImplementedError(
@@ -89,6 +95,16 @@ class SQLAlchemyVersionStore:
             Column("key", String(50), primary_key=True),
             Column("value", String(200), nullable=False),
             schema=schema,
+        )
+        if notify and (engine.dialect.name != "postgresql" or engine.dialect.driver not in DRIVERS):
+            raise NotImplementedError(
+                f"notify=True needs PostgreSQL and one of the drivers {', '.join(DRIVERS)}, not "
+                f"{engine.dialect.name}+{engine.dialect.driver}"
+            )
+        #: Where changes are announced, if they are.
+        self.channel: str | None = self.versions.name if notify else None
+        self.listen: Callable[[Callable[[], None]], Awaitable[None]] | None = (
+            functools.partial(listen, engine, self.versions.name) if notify else None
         )
 
     # -- Setup -------------------------------------------------------------------------
@@ -245,6 +261,13 @@ class SQLAlchemyVersionStore:
                     },
                 )
             )
+        self._announce(connection)
+
+    def _announce(self, connection: Connection) -> None:
+        # PostgreSQL delivers it after the commit, once per transaction, and not at all after a
+        # rollback.
+        if self.channel is not None:
+            connection.execute(select(func.pg_notify(self.channel, "")))
 
     async def bump_alone(self, keys: Iterable[RevisionKey]) -> None:
         """Increase revisions in a transaction of their own.
@@ -261,6 +284,7 @@ class SQLAlchemyVersionStore:
         def rotate(connection: Connection) -> None:
             self._ensure_epoch(connection)
             connection.execute(statement)
+            self._announce(connection)
 
         await self._transact(rotate)
         return epoch
@@ -435,6 +459,9 @@ def postgres_triggers(
 
     Do not combine triggers with :func:`track` for the same table. It would be harmless but
     count every change twice.
+
+    Create them again after ``notify`` of the store has changed. The triggers announce changes
+    themselves.
     """
     preparer = postgresql.dialect().identifier_preparer  # type: ignore[no-untyped-call]
     quote = preparer.quote
@@ -444,7 +471,8 @@ def postgres_triggers(
     digest = hashlib.sha256(f"{schema}.{table}.{dataset}".encode()).hexdigest()[:8]
     start = table.encode()[:30].decode(errors="ignore")
     name = f"synclith_{start}_{digest}"
-    literal = "'" + dataset.replace("'", "''") + "'"
+    literal = _literal(dataset)
+    announce = f"\n  PERFORM pg_notify({_literal(store.channel)}, '');" if store.channel else ""
 
     def function(suffix: str, source: str) -> str:
         return f"""\
@@ -453,7 +481,7 @@ BEGIN
   INSERT INTO {versions} AS v ("partition", "dataset", "revision")
   {source}
   ON CONFLICT ("partition", "dataset")
-  DO UPDATE SET revision = v.revision + 1, changed_at = now();
+  DO UPDATE SET revision = v.revision + 1, changed_at = now();{announce}
   RETURN NULL;
 END $$"""
 
@@ -495,6 +523,10 @@ END $$"""
         suffix = f"_{event_name.lower()}"
         statements += [function(suffix, source), *trigger(suffix, event_name, referencing)]
     return statements
+
+
+def _literal(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
 
 
 def _is_async(engine: Engine | AsyncEngine) -> TypeGuard[AsyncEngine]:

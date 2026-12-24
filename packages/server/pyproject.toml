@@ -34,12 +34,14 @@ sqlalchemy = ["sqlalchemy>=2.0"]
 
 [dependency-groups]
 dev = [
+  "asyncpg",
   "build",
   "fastapi>=0.115",
   "greenlet",
   "httpx2",
   "hypothesis",
   "mypy",
+  "psycopg2-binary",
   "psycopg[binary]",
   "pytest",
   "pytest-asyncio",

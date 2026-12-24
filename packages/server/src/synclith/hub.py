@@ -32,6 +32,9 @@ Send = Callable[[dict[str, Any]], Awaitable[None]]
 Reauthenticate = Callable[[], Awaitable[P | None]]
 
 SEND_TIMEOUT = 10.0
+#: Seconds until the next attempt to hear of changes in other processes.
+FIRST_RETRY = 1.0
+LAST_RETRY = 60.0
 #: A database connection that is silently gone would otherwise stop all notifications.
 READ_TIMEOUT = 10.0
 
@@ -253,6 +256,7 @@ class Hub(Generic[P]):
         self.audit_repair = audit_repair
         self.connections: set[Connection[P]] = set()
         self._watcher: asyncio.Task[None] | None = None
+        self._listener: asyncio.Task[None] | None = None
         self._auditor: asyncio.Task[None] | None = None
         # What the application has set up for everybody, and nothing of any request.
         self._context = contextvars.copy_context()
@@ -297,6 +301,7 @@ class Hub(Generic[P]):
             self._wake = asyncio.Event()
             self._last = None
             self._watcher = asyncio.create_task(self._watch(), name="synclith-watcher")
+            self._start_listener()
         self._start_auditor()
         writer = asyncio.create_task(connection.run(), name="synclith-connection")
         try:
@@ -310,6 +315,9 @@ class Hub(Generic[P]):
             if not self.connections and self._watcher is not None:
                 self._watcher.cancel()
                 self._watcher = None
+                if self._listener is not None:
+                    self._listener.cancel()
+                    self._listener = None
                 self._everybody_left.set()
 
     async def _watch(self) -> None:
@@ -323,6 +331,40 @@ class Hub(Generic[P]):
                 # data, and the next successful poll catches up.
                 self.synclith.metrics.record("poll_failures")
                 logger.exception("Synclith could not read the version store")
+
+    def _start_listener(self) -> None:
+        listen = getattr(self.synclith.store, "listen", None)
+        if listen is not None:
+            self._listener = asyncio.create_task(
+                self._listen(listen), name="synclith-listener", context=self._context.copy()
+            )
+
+    async def _listen(self, listen: Callable[[Callable[[], None]], Awaitable[None]]) -> None:
+        """Look at the store as soon as another process says that it has changed something.
+
+        Polling goes on. It finds what was committed while nobody could be heard.
+        """
+        delay = FIRST_RETRY
+        while True:
+            began_at = time.monotonic()
+            try:
+                await listen(self._on_signal)
+                raise ConnectionError("The version store has stopped listening")
+            except Exception as error:
+                self.synclith.metrics.record("listen_failures")
+                logger.warning(
+                    "Synclith does not hear of changes in other processes at once, only with "
+                    "the next poll: %s",
+                    error,
+                )
+            if time.monotonic() - began_at > LAST_RETRY:
+                delay = FIRST_RETRY
+            await asyncio.sleep(delay)
+            delay = min(2 * delay, LAST_RETRY)
+
+    def _on_signal(self) -> None:
+        self.synclith.metrics.record("signals")
+        self._wake.set()
 
     def _start_auditor(self) -> None:
         if self.audit_interval <= 0:
