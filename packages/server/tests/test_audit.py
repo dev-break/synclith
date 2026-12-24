@@ -5,6 +5,7 @@ import contextvars
 import gc
 import itertools
 import json
+import threading
 import time
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
@@ -282,7 +283,7 @@ async def test_failing_loader_does_not_stop_the_audit_of_others(
     assert await data(sync, ALICE, "flaky") == []
 
 
-async def test_loaders_that_hang_cost_one_call_and_no_slot(
+async def test_loaders_that_hang_cost_two_calls_and_no_slot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.03)
@@ -302,12 +303,12 @@ async def test_loaders_that_hang_cost_one_call_and_no_slot(
         await sync.fetch(ALICE, name)
     hangs = True
     audits = await asyncio.gather(*(sync.audit() for _ in range(6)), return_exceptions=True)
-    assert "'a' for an audit takes too long" in str(audits[0])
+    assert audits[0] == []
     assert {str(error) for error in audits[1:]} == {
-        "Loading 'a' for an audit has still not returned"
+        "Loaders have still not returned to an earlier audit: a, b"
     }
-    assert calls == 1
-    assert counters(sync, "load_failures") == [1]
+    assert calls == 2
+    assert counters(sync, "load_failures") == [2]
 
     # Both slots are free.
     both = asyncio.Barrier(2)
@@ -341,32 +342,74 @@ async def test_audits_at_the_same_moment_repair_something_once() -> None:
     assert (await sync.versions(ALICE))["countries"].endswith(".1")
 
 
-async def test_audit_that_is_cancelled_leaves_nothing_behind(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize("position", [0, 1, 2])
+async def test_slow_loader_does_not_hide_changes_of_others(
+    position: int, inbox: MakeInbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sync, began, cleaned = build(), asyncio.Event(), asyncio.Event()
+    monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.2)
+    sync, first, second = build(audit_interval=0.05, audit_repair=True), Table(), Table()
 
-    async def stubborn() -> list[Any]:
-        if not counters(sync, "loads")[0]:
-            return []
-        began.set()
-        try:
-            await asyncio.sleep(60)
-        except asyncio.CancelledError:
-            cleaned.set()
-            raise RuntimeError("cancelled") from None
+    async def slow() -> list[Any]:
+        # It always returns, but never in time.
+        if counters(sync, "loads")[0] >= 3:
+            await asyncio.sleep(0.3)
         return []
 
-    sync.register("stubborn", stubborn)
-    await sync.fetch(ALICE, "stubborn")
-    auditing = asyncio.create_task(sync.audit())
-    await began.wait()
-    auditing.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await auditing
-    async with asyncio.timeout(3):
-        await cleaned.wait()
-    await asyncio.sleep(0.01)
+    datasets: list[tuple[str, Callable[[], Any]]] = [("first", first.load), ("second", second.load)]
+    datasets.insert(position, ("slow", slow))
+    for name, load in datasets:
+        sync.register(name, load)
+        await sync.fetch(ALICE, name)
+    first.rows.append("unreported")
+    second.rows.append("unreported")
+    assert {view.dataset for view in await sync.audit()} == {"first", "second"}
+    async with sync.connect(ALICE, inbox().send):
+        await until(lambda: counters(sync, "unreported_changes")[0] >= 4)
+    versions = await sync.versions(ALICE)
+    assert [versions[name][-2:] for name in ("first", "second", "slow")] == [".1", ".1", ".0"]
+
+
+async def test_callers_that_give_up_do_not_leave_a_thread_each() -> None:
+    sync, gate, table = build(), threading.Event(), Table()
+
+    def hanging() -> list[Any]:
+        rows = table.load()
+        if table.loads > 1:
+            gate.wait(10)
+        return rows
+
+    sync.register("hanging", hanging)
+    await sync.fetch(ALICE, "hanging")
+    try:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(sync.audit(), 0.05)
+        for _ in range(4):
+            assert await asyncio.wait_for(sync.audit(), 3) == []
+        assert table.loads == 2
+    finally:
+        gate.set()
+    await until(lambda: not sync._stuck)
+    assert await sync.audit() == []
+    assert table.loads == 3
+
+
+async def test_failure_after_everybody_has_given_up_is_retrieved(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(core, "AUDIT_LOAD_TIMEOUT", 0.02)
+    sync = build()
+
+    async def failing() -> list[Any]:
+        if counters(sync, "loads")[0]:
+            await asyncio.sleep(0.05)
+            raise RuntimeError("too late")
+        return []
+
+    sync.register("failing", failing)
+    await sync.fetch(ALICE, "failing")
+    assert await sync.audit() == []
+    await until(lambda: not sync._stuck)
+    await asyncio.sleep(0)
     gc.collect()
     assert "never retrieved" not in caplog.text
 

@@ -42,6 +42,8 @@ MAX_DATASETS_PER_REQUEST = 500
 AUDIT_PAUSE = 1.1
 #: Seconds until an audit gives up on a loader.
 AUDIT_LOAD_TIMEOUT = 60.0
+#: An audit calls no more loaders while so many have not returned to it.
+MAX_STUCK_LOADERS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,10 +164,11 @@ class Synclith(Generic[P]):
         if audit_interval > 0:
             self._check_audits(repair=audit_repair)
         self._loading: dict[PayloadKey, asyncio.Task[bytes]] = {}
-        # One audit at a time, and none while a loader has not returned to the last one. Looking
-        # for mistakes must not cost more than one connection, whatever happens.
+        # One audit at a time. Looking for mistakes must not cost more than a few connections,
+        # whatever happens.
         self._auditing = asyncio.Lock()
-        self._stuck: str | None = None
+        # Datasets whose loader has not returned to an audit yet, by registration.
+        self._stuck: dict[int, str] = {}
         self._load_slots = asyncio.Semaphore(max_concurrent_loads)
         self._hub: Hub[P] = Hub(
             self,
@@ -523,8 +526,7 @@ class Synclith(Generic[P]):
             metrics.
 
         Raises:
-            SynclithError: If a loader takes longer than a minute. There is no other audit
-                until it has returned.
+            SynclithError: If two loaders have not returned to earlier audits yet.
         """
         self._check_audits(repair=repair)
         async with self._auditing:
@@ -555,12 +557,15 @@ class Synclith(Generic[P]):
     ) -> list[View]:
         if not payloads:
             return []
-        if self._stuck is not None:
-            raise SynclithError(f"Loading {self._stuck!r} for an audit has still not returned")
+        if len(self._stuck) >= MAX_STUCK_LOADERS:
+            names = ", ".join(sorted(self._stuck.values()))
+            raise SynclithError(f"Loaders have still not returned to an earlier audit: {names}")
         snapshot = await self._read_for_audit(payloads)
         suspects: list[tuple[_Payload[P], bytes]] = []
-        for kept in payloads:
-            if not is_wanted():
+        # Those first that have waited longest. Whatever ends an audit early cannot do so before
+        # the same ones each time.
+        for kept in sorted(payloads, key=lambda kept: kept.checked_at):
+            if not is_wanted() or len(self._stuck) >= MAX_STUCK_LOADERS:
                 break
             kept.checked_at = time.monotonic()
             if not self._is_current(kept, snapshot):
@@ -575,7 +580,12 @@ class Synclith(Generic[P]):
             return []
 
         await asyncio.sleep(AUDIT_PAUSE)
-        seen = [(kept, now, await self._load_for_audit(kept.item)) for kept, now in suspects]
+        seen: list[tuple[_Payload[P], bytes, bytes | None]] = []
+        already_stuck = set(self._stuck)
+        for kept, now in suspects:
+            if self._stuck.keys() - already_stuck:
+                break
+            seen.append((kept, now, await self._load_for_audit(kept.item)))
         # Read last. A change that was reported is committed together with its version, so if a
         # version is still the same, none of the calls above can have seen one.
         snapshot = await self._read_for_audit([kept for kept, _ in suspects])
@@ -625,7 +635,9 @@ class Synclith(Generic[P]):
 
     async def _load_for_audit(self, item: _Resolved[P]) -> bytes | None:
         """Call the loader. A failure is counted and logged as always, and nothing else."""
-        name = item.dataset.name
+        name, registration = item.dataset.name, item.dataset.registration
+        if registration in self._stuck:
+            return None
         async with self._load_slots:
             # In a task of its own. If the loader is cancelled, for whatever reason, the audit
             # must not be.
@@ -633,23 +645,19 @@ class Synclith(Generic[P]):
             task.add_done_callback(_retrieve)
             try:
                 await asyncio.wait({task}, timeout=AUDIT_LOAD_TIMEOUT)
-            except asyncio.CancelledError:
-                task.cancel()
-                raise
-        # Others can use the slot from here on, even if the loader is still running.
-        if not task.done():
-            self._stuck = name
-            task.add_done_callback(self._unstick)
-            self.metrics.record("load_failures", dataset=name)
-            raise SynclithError(f"Loading {name!r} for an audit takes too long")
-        if task.cancelled():
-            self.metrics.record("load_failures", dataset=name)
-            logger.error("Loading reference dataset %r for an audit was cancelled", name)
-            return None
-        return None if task.exception() else task.result()
-
-    def _unstick(self, _: asyncio.Task[bytes]) -> None:
-        self._stuck = None
+            finally:
+                # Others can use the slot from here on. The loader goes on, because the thread it
+                # may run in cannot be stopped.
+                if not task.done():
+                    self._stuck[registration] = name
+                    task.add_done_callback(lambda _: self._stuck.pop(registration, None))
+        if task.done() and not task.cancelled():
+            return None if task.exception() else task.result()
+        self.metrics.record("load_failures", dataset=name)
+        logger.error(
+            "Loading reference dataset %r for an audit was cancelled or takes too long", name
+        )
+        return None
 
     def _check_audits(self, *, repair: bool) -> None:
         if self._payload_cache_size <= 0:

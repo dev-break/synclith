@@ -27,6 +27,8 @@ export const MAX_DATASETS_PER_REQUEST = 500;
 const AUDIT_PAUSE_MS = 1100;
 /** Time until an audit gives up on a loader. */
 const AUDIT_LOAD_TIMEOUT_MS = 60_000;
+/** An audit calls no more loaders while so many have not returned to it. */
+const MAX_STUCK_LOADERS = 2;
 
 /**
  * The audience a payload is produced for.
@@ -160,11 +162,12 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
   readonly #payloadCacheSize: number;
   readonly #loading = new Map<string, Promise<string>>();
   /**
-   * One audit at a time, and none while a loader has not returned to the last one. Looking for
-   * mistakes must not cost more than one connection, whatever happens.
+   * One audit at a time. Looking for mistakes must not cost more than a few connections, whatever
+   * happens.
    */
   readonly #auditing = new Slots(1);
-  #stuck: string | null = null;
+  /** Datasets whose loader has not returned to an audit yet. */
+  readonly #stuck = new Set<Dataset<P>>();
   readonly #slots: Slots;
   readonly #hub: Hub<P>;
 
@@ -573,8 +576,7 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
    *   their copies.
    * @returns the views whose data has changed. A dataset whose loader fails or returns something
    *   else each time is not among them, but reported, and counted in the metrics.
-   * @throws {SynclithError} if a loader takes longer than a minute. There is no other audit until it
-   *   has returned.
+   * @throws {SynclithError} if two loaders have not returned to earlier audits yet.
    */
   async audit(options: { repair?: boolean } = {}): Promise<View[]> {
     const repair = options.repair ?? false;
@@ -608,13 +610,18 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
     isWanted: () => boolean,
   ): Promise<View[]> {
     if (payloads.length === 0) return [];
-    if (this.#stuck !== null) {
-      throw new SynclithError(`Loading "${this.#stuck}" for an audit has still not returned`);
+    if (this.#stuck.size >= MAX_STUCK_LOADERS) {
+      const names = [...this.#stuck].map(({ name }) => name).sort(byCodePoint);
+      throw new SynclithError(
+        `Loaders have still not returned to an earlier audit: ${names.join(', ')}`,
+      );
     }
     let snapshot = await this.#readForAudit(payloads);
     const suspects: { payload: Payload<P>; now: string }[] = [];
-    for (const payload of payloads) {
-      if (!isWanted()) break;
+    // Those first that have waited longest. Whatever ends an audit early cannot do so before the
+    // same ones each time.
+    for (const payload of [...payloads].sort((a, b) => a.checkedAt - b.checkedAt)) {
+      if (!isWanted() || this.#stuck.size >= MAX_STUCK_LOADERS) break;
       payload.checkedAt = performance.now();
       if (!this.#isCurrent(payload, snapshot)) continue;
       const now = await this.#loadForAudit(payload.item);
@@ -626,7 +633,9 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
 
     await new Promise((resolve) => setTimeout(resolve, AUDIT_PAUSE_MS));
     const seen: { payload: Payload<P>; now: string; again: string | null }[] = [];
+    const alreadyStuck = new Set(this.#stuck);
     for (const { payload, now } of suspects) {
+      if ([...this.#stuck].some((dataset) => !alreadyStuck.has(dataset))) break;
       seen.push({ payload, now, again: await this.#loadForAudit(payload.item) });
     }
     // Read last. A change that was reported is committed together with its version, so if a version
@@ -687,19 +696,21 @@ export class SynclithServer<P, Tx = any, Own = Tx> {
   }
 
   /** Calls the loader. A failure is counted and reported as always, and nothing else. */
-  #loadForAudit(item: ResolvedDataset<P>): Promise<string | null> {
-    const { name } = item.dataset;
+  async #loadForAudit(item: ResolvedDataset<P>): Promise<string | null> {
+    const { dataset } = item;
+    if (this.#stuck.has(dataset)) return null;
     return this.#slots.run(async () => {
       const loading = this.#callLoader(item).catch(() => null);
-      const problem = `Loading "${name}" for an audit takes too long`;
+      const problem = `Loading "${dataset.name}" takes too long`;
       try {
         return await within(AUDIT_LOAD_TIMEOUT_MS, loading, problem);
       } catch (error) {
         // Others can use the slot from here on, even if the loader is still running.
-        this.#stuck = name;
-        void loading.then(() => (this.#stuck = null));
-        this.metrics.record('load_failures', 1, { dataset: name });
-        throw error;
+        this.#stuck.add(dataset);
+        void loading.then(() => this.#stuck.delete(dataset));
+        this.metrics.record('load_failures', 1, { dataset: dataset.name });
+        this.report(error, `"${dataset.name}" could not be audited`);
+        return null;
       }
     });
   }

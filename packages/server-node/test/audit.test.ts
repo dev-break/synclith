@@ -390,8 +390,8 @@ describe('regular audits', () => {
     await box.next('changed');
   });
 
-  it('lose one call and no slot to loaders that hang', async () => {
-    let release = () => {};
+  it('lose two calls and no slot to loaders that hang', async () => {
+    const releases: (() => void)[] = [];
     let calls = 0;
     let hangs = false;
     sync = build({ maxConcurrentLoads: 2 });
@@ -400,7 +400,7 @@ describe('regular audits', () => {
       sync.dataset(name, () => {
         if (!hangs) return [];
         calls += 1;
-        return new Promise((resolve) => (release = () => resolve([])));
+        return new Promise((resolve) => releases.push(() => resolve([])));
       });
       await sync.fetch(ALICE, name);
     }
@@ -416,14 +416,13 @@ describe('regular audits', () => {
     }
     vi.useRealTimers();
     expect(isDone).toBe(true);
-    const [first, ...others] = (await auditing).map((result) =>
-      String((result as PromiseRejectedResult).reason),
-    );
-    expect(first).toContain('Loading "a" for an audit takes too long');
-    expect(new Set(others).size).toBe(1);
-    expect(others[0]).toContain('has still not returned');
-    expect(calls).toBe(1);
-    expect(counter(sync, 'load_failures')).toBe(1);
+    const [first, ...others] = await auditing;
+    expect(first).toEqual({ status: 'fulfilled', value: [] });
+    for (const other of others) {
+      expect(String((other as PromiseRejectedResult).reason)).toContain('an earlier audit: a, b');
+    }
+    expect(calls).toBe(2);
+    expect(counter(sync, 'load_failures')).toBe(2);
 
     // Both slots are free.
     let arrived = 0;
@@ -439,10 +438,44 @@ describe('regular audits', () => {
     sync.unregister('currencies');
 
     hangs = false;
-    release();
+    for (const release of releases) release();
     await wait(5);
     expect(await sync.audit()).toEqual([]);
     expect(counter(sync, 'audits')).toBe(4);
+  });
+
+  it.each([0, 1, 2])('find changes in spite of a slow loader at position %i', async (position) => {
+    const [first, second] = [new Table(), new Table()];
+    let isSlow = false;
+    const datasets: [string, () => unknown][] = [
+      ['first', first.load],
+      ['second', second.load],
+    ];
+    // It always returns, but never in time.
+    const slow = () =>
+      isSlow ? new Promise((resolve) => setTimeout(() => resolve([]), 90_000)) : [];
+    datasets.splice(position, 0, ['slow', slow]);
+    sync = build();
+    for (const [name, load] of datasets) {
+      sync.dataset(name, load);
+      await sync.fetch(ALICE, name);
+    }
+    isSlow = true;
+    first.rows.push('unreported');
+    second.rows.push('unreported');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    for (let index = 0; index < 3; index += 1) {
+      let isDone = false;
+      const auditing = sync.audit().finally(() => (isDone = true));
+      for (let turn = 0; !isDone && turn < 1000; turn += 1) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const names = (await auditing).map(({ dataset }) => dataset).sort();
+      expect(names).toEqual(['first', 'second']);
+    }
+    vi.useRealTimers();
+    expect(counter(sync, 'load_failures')).toBeGreaterThanOrEqual(1);
   });
 
   it('need only short visits to find and repair something', async () => {
