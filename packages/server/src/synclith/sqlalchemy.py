@@ -246,24 +246,38 @@ class SQLAlchemyVersionStore:
                 )
             )
 
+    async def bump_alone(self, keys: Iterable[RevisionKey]) -> None:
+        """Increase revisions in a transaction of their own.
+
+        Only for data that has been committed already. For everything else, the revision has
+        to be part of the transaction that changes the data.
+        """
+        await self._transact(lambda connection: self.bump(keys, connection))
+
     async def rotate_epoch(self) -> str:
         epoch = new_epoch()
         statement = self.meta.update().where(self.meta.c.key == "epoch").values(value=epoch)
-        if _is_async(self._engine):
-            async with self._engine.begin() as connection:
-                await connection.run_sync(self._ensure_epoch)
-                await connection.execute(statement)
-        else:
-            engine = self._engine
 
-            def rotate() -> None:
-                assert isinstance(engine, Engine)  # noqa: S101
-                with engine.begin() as connection:
-                    self._ensure_epoch(connection)
-                    connection.execute(statement)
+        def rotate(connection: Connection) -> None:
+            self._ensure_epoch(connection)
+            connection.execute(statement)
 
-            await asyncio.to_thread(rotate)
+        await self._transact(rotate)
         return epoch
+
+    async def _transact(self, work: Callable[[Connection], None]) -> None:
+        engine = self._engine
+        if _is_async(engine):
+            async with engine.begin() as connection:
+                await connection.run_sync(work)
+            return
+
+        def run() -> None:
+            assert isinstance(engine, Engine)  # noqa: S101
+            with engine.begin() as connection:
+                work(connection)
+
+        await asyncio.to_thread(run)
 
     # -- Transaction hooks ---------------------------------------------------------------
 

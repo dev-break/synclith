@@ -103,6 +103,7 @@ declare const logger: { error(details: object, message: string): void };
 declare const loadPriceLists: (orgId: number, role: string) => Promise<unknown>;
 declare const userFromCookie: (cookie: string | undefined) => Promise<User | null>;
 declare const userFromToken: (token: string | undefined) => Promise<User | null>;
+declare const runNightlyImport: () => Promise<void>;
 interface Transaction {
   country: { update(change: object): Promise<void> };
   $queryRawUnsafe(text: string, ...values: unknown[]): Promise<unknown[]>;

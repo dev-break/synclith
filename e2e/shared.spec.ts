@@ -89,9 +89,14 @@ test('restores the initial data', async ({ page }) => {
 
 test('signing out removes everything from the screen', async ({ page }) => {
   await signIn(page);
+  const ended = page.waitForResponse(
+    (response) => response.request().method() === 'DELETE' && response.url().endsWith('/session'),
+  );
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('button', { name: /Mira Osei/ })).toBeVisible();
   await expect(page.getByText('HN-2026')).toHaveCount(0);
+  // The screen is cleared first. Leaving the page now would cancel the request.
+  await ended;
   await page.goto('/lab');
   await expect(page.getByRole('button', { name: /Mira Osei/ })).toBeVisible();
 });

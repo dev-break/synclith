@@ -6,6 +6,7 @@
 - [ ] the version tables are part of your migrations
 - [ ] all processes use the same database for versions
 - [ ] every way in which reference tables are changed is covered by `track()`, `bump()` or a trigger
+- [ ] [audits](server.md#finding-changes-nobody-has-reported) are on, to find the ways you have forgotten
 - [ ] loaders and the version store read from the same database, not from replicas with different delays
 - [ ] the [security checklist](security.md#checklist) is done
 
@@ -37,8 +38,9 @@ location /api/synclith/ {
   and proxy.
 - **Load after a change.** Every connected client downloads the change. The server loads it once and sends it
   from memory. With thousands of clients, set `notificationJitterMs` to spread the requests.
-- **Database.** One small query per second and process while clients are connected.
-- **Memory.** `payload_cache_size` times the size of a dataset, at most. With many tenants, the number of versions
+- **Database.** One small query per second and process while clients are connected. Audits also call the loaders for everything in
+  memory, once per interval in each process.
+- **Memory.** `payload_cache_size` times the size of a dataset and its scope, at most. With many tenants, the number of versions
   in use grows with them.
 
 Our [measurements](benchmarks.md#server) give an idea of the magnitude. Repeat them on your hardware.
@@ -60,11 +62,13 @@ controlled by a feature flag at runtime. To force all clients to download everyt
 
 ## Alerts
 
-| Signal                                        | Likely cause                                                |
-| --------------------------------------------- | ----------------------------------------------------------- |
-| `load_failures` on the server                 | A query fails. Users keep their old data.                   |
-| `poll_failures`                               | The database is not reachable.                              |
-| `rejected_origins`                            | The proxy changes the `Host` header.                        |
-| `missedUpdates` on clients that are connected | A writer bypasses change detection, or messages get lost.   |
-| `server_behind` errors on clients             | Replica lag, or a restored backup without `rotate_epoch()`. |
-| many `context_mismatches`                     | Sign-out does not call `deactivate()`.                      |
+| Signal                                           | Likely cause                                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `load_failures` on the server                    | A query fails. Users keep their old data.                                                                                                                           |
+| `poll_failures`                                  | The database is not reachable.                                                                                                                                      |
+| `audit_failures`                                 | Audits have stopped, because the database is not reachable or two loaders do not return.                                                                            |
+| `rejected_origins`                               | The proxy changes the `Host` header.                                                                                                                                |
+| `unreported_changes`                             | Something writes to the tables without `track()`, `bump()` or a trigger. Only [audits](server.md#finding-changes-nobody-has-reported) can tell.                     |
+| `missedUpdates` that keeps growing on open pages | Notifications do not arrive, for example because the proxy does not pass WebSockets on. Single ones are normal: changes made while a client was away count as well. |
+| `server_behind` errors on clients                | Replica lag, or a restored backup without `rotate_epoch()`.                                                                                                         |
+| many `context_mismatches`                        | Sign-out does not call `deactivate()`.                                                                                                                              |

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import itertools
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -241,13 +242,21 @@ class Hub(Generic[P]):
         poll_interval: float,
         heartbeat_interval: float,
         reauthenticate_interval: float,
+        audit_interval: float,
+        audit_repair: bool,
     ) -> None:
         self.synclith = synclith
         self.poll_interval = poll_interval
         self.heartbeat_interval = heartbeat_interval
         self.reauthenticate_interval = reauthenticate_interval
+        self.audit_interval = audit_interval
+        self.audit_repair = audit_repair
         self.connections: set[Connection[P]] = set()
         self._watcher: asyncio.Task[None] | None = None
+        self._auditor: asyncio.Task[None] | None = None
+        # What the application has set up for everybody, and nothing of any request.
+        self._context = contextvars.copy_context()
+        self._everybody_left = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake = asyncio.Event()
         self._last: tuple[Snapshot, set[str]] | None = None
@@ -288,6 +297,7 @@ class Hub(Generic[P]):
             self._wake = asyncio.Event()
             self._last = None
             self._watcher = asyncio.create_task(self._watch(), name="synclith-watcher")
+        self._start_auditor()
         writer = asyncio.create_task(connection.run(), name="synclith-connection")
         try:
             yield connection
@@ -300,6 +310,7 @@ class Hub(Generic[P]):
             if not self.connections and self._watcher is not None:
                 self._watcher.cancel()
                 self._watcher = None
+                self._everybody_left.set()
 
     async def _watch(self) -> None:
         while True:
@@ -312,6 +323,39 @@ class Hub(Generic[P]):
                 # data, and the next successful poll catches up.
                 self.synclith.metrics.record("poll_failures")
                 logger.exception("Synclith could not read the version store")
+
+    def _start_auditor(self) -> None:
+        if self.audit_interval <= 0:
+            return
+        loop = asyncio.get_running_loop()
+        auditor = self._auditor
+        if auditor is not None and not auditor.done() and auditor.get_loop() is loop:
+            # It is still busy with what it began for others, or has slept all the time.
+            self._everybody_left.clear()
+            return
+        self._everybody_left = asyncio.Event()
+        # Not in the context of whoever happens to connect first. Loaders would otherwise run
+        # with the tenant, the trace or the session that an application keeps there.
+        self._auditor = loop.create_task(
+            self._audit(), name="synclith-auditor", context=self._context.copy()
+        )
+
+    async def _audit(self) -> None:
+        """Audit while somebody is connected.
+
+        It is never cancelled halfway, since what it has found would be lost. When nobody is
+        left, it begins nothing new.
+        """
+        while self.connections:
+            delay = self.audit_interval
+            try:
+                delay = await self.synclith._audit_due(
+                    self.audit_interval, self.audit_repair, lambda: bool(self.connections)
+                )
+            except Exception:
+                self.synclith.metrics.record("audit_failures")
+                logger.exception("Synclith could not audit its datasets")
+            await _wait(self._everybody_left, delay)
 
     async def _poll(self) -> None:
         started_at = self.tick()

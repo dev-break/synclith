@@ -26,6 +26,8 @@ countries. Its loader calls the function that serves the existing endpoint. Acti
 
 - **Risk:** very low. Nothing uses it yet. Each change of the table causes one more small write.
 - **Check:** `GET /manifest` shows a version that increases after a change.
+  To find writers you have forgotten, call an [audit](server.md#finding-changes-nobody-has-reported) in a test. Regular audits help as soon as clients are
+  connected.
 - **Undo:** remove the registration.
 
 ## Step 2: One dataset in the frontend
@@ -109,7 +111,7 @@ The first is simpler if the services share a database, the second if they do not
 Before starting, clarify these points:
 
 1. Database and access layer. With anything other than PostgreSQL or SQLite, a
-   [version store](../packages/server/src/synclith/store.py) has to be written. It has four methods.
+   [version store](../packages/server/src/synclith/store.py) has to be written. Four methods are required, the others are optional.
 2. The version of the framework. Vue 3.3 and React 18 or later can use the integrations. Others can use the client with
    `bindDatasets`.
 3. The existing WebSocket: its server, its message format, and how it authenticates.

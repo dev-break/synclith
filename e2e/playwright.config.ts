@@ -19,11 +19,28 @@ const serve = (name: 'baseline' | 'optimized', port: number) => ({
   },
 });
 
-/** Every example of a frontend with every example of a server. */
-const combinations = (['vue', 'react'] as const).flatMap((web, index) => [
-  { name: `${web}-python`, web, server: 'python', port: 8211 + 2 * index },
-  { name: `${web}-node`, web, server: 'node', port: 8212 + 2 * index },
-]);
+const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+/** All of them, or the one in SYNCLITH_BROWSER. */
+const browsers = BROWSERS.filter((name) => name === (process.env['SYNCLITH_BROWSER'] || name));
+if (browsers.length === 0)
+  throw new Error(`SYNCLITH_BROWSER has to be one of ${BROWSERS.join(', ')}`);
+
+/**
+ * Every example of a frontend with every example of a server. The examples have one database for
+ * everybody, so each browser gets servers of its own.
+ */
+const combinations = browsers
+  .flatMap((browserName) =>
+    (['vue', 'react'] as const).flatMap((web) =>
+      (['python', 'node'] as const).map((server) => ({
+        name: `${web}-${server}-${browserName}`,
+        browserName,
+        web,
+        server,
+      })),
+    ),
+  )
+  .map((combination, index) => ({ ...combination, port: 8211 + index }));
 const serveExample = ({ name, web, server, port }: (typeof combinations)[number]) => ({
   command:
     server === 'python'
@@ -51,19 +68,26 @@ export default defineConfig({
   projects: [
     // The patterns are matched against the whole path. Without the file name in them, a
     // checkout in a folder called "synclith-baseline" would run no test of one project at all.
-    {
-      name: 'baseline',
-      use: { baseURL: 'http://127.0.0.1:8201' },
-      testIgnore: /(optimized|examples)\.spec\.ts$/,
-    },
-    {
-      name: 'optimized',
-      use: { baseURL: 'http://127.0.0.1:8202' },
-      testIgnore: /(baseline|examples)\.spec\.ts$/,
-    },
-    ...combinations.map(({ name, port }) => ({
+    ...browsers.flatMap((browserName) => [
+      {
+        name: `optimized-${browserName}`,
+        use: { baseURL: 'http://127.0.0.1:8202', browserName },
+        testIgnore: /(baseline|examples)\.spec\.ts$/,
+      },
+      // The baseline does without the library, so one browser is enough.
+      ...(browserName === 'chromium'
+        ? [
+            {
+              name: `baseline-${browserName}`,
+              use: { baseURL: 'http://127.0.0.1:8201', browserName },
+              testIgnore: /(optimized|examples)\.spec\.ts$/,
+            },
+          ]
+        : []),
+    ]),
+    ...combinations.map(({ name, browserName, port }) => ({
       name,
-      use: { baseURL: `http://127.0.0.1:${port}` },
+      use: { baseURL: `http://127.0.0.1:${port}`, browserName },
       testMatch: /examples\.spec\.ts$/,
     })),
   ],

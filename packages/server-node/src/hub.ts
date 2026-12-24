@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SynclithServer, View } from './core.js';
 import type { Awaitable, Snapshot } from './store.js';
 import { accessKey, ALL_PARTITIONS, partitionKey } from './store.js';
@@ -56,7 +57,7 @@ export interface Resolved {
 
 const SEND_TIMEOUT_MS = 10_000;
 /** A connection to the database that is silently gone would otherwise stop all notifications. */
-const READ_TIMEOUT_MS = 10_000;
+export const READ_TIMEOUT_MS = 10_000;
 
 /** Wakes up one waiting loop. */
 class Signal {
@@ -353,6 +354,9 @@ export interface HubOptions {
   readonly pollIntervalMs: number;
   readonly heartbeatIntervalMs: number;
   readonly reauthenticateIntervalMs: number;
+  /** 0 disables audits. */
+  readonly auditIntervalMs: number;
+  readonly auditRepair: boolean;
 }
 
 /** @internal Watches the store on behalf of all connections of this process. */
@@ -362,8 +366,18 @@ export class Hub<P> {
   readonly heartbeatIntervalMs: number;
   readonly reauthenticateIntervalMs: number;
   readonly connections = new Set<Connection<P>>();
+  readonly #auditIntervalMs: number;
+  readonly #auditRepair: boolean;
   /** Exists only while somebody is connected, so nothing has to be started or stopped. */
   #watcher: Signal | null = null;
+  readonly #everybodyLeft = new Signal();
+  #isAuditing = false;
+  /**
+   * Calls a function in the context in which the server was created, instead of the one of whoever
+   * happens to connect first. Loaders would otherwise run with the tenant, the trace or the session
+   * that an application keeps there.
+   */
+  readonly #outside = AsyncLocalStorage.snapshot();
   #last: { readonly snapshot: Snapshot; readonly partitions: ReadonlySet<string> } | null = null;
   /** Orders what happens in this process. Clocks can stand still or go back. */
   #ticks = 0;
@@ -373,6 +387,8 @@ export class Hub<P> {
     this.pollIntervalMs = options.pollIntervalMs;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs;
     this.reauthenticateIntervalMs = options.reauthenticateIntervalMs;
+    this.#auditIntervalMs = options.auditIntervalMs;
+    this.#auditRepair = options.auditRepair;
   }
 
   /** The set of datasets has changed while clients are connected. */
@@ -404,6 +420,8 @@ export class Hub<P> {
       this.#last = null;
       void this.#watch(this.#watcher);
     }
+    this.#everybodyLeft.clear();
+    if (this.#auditIntervalMs > 0 && !this.#isAuditing) void this.#outside(() => this.#audit());
     void connection.run();
     return connection;
   }
@@ -415,6 +433,7 @@ export class Hub<P> {
     const watcher = this.#watcher;
     this.#watcher = null;
     watcher?.set();
+    this.#everybodyLeft.set();
   }
 
   async #watch(signal: Signal): Promise<void> {
@@ -431,6 +450,23 @@ export class Hub<P> {
         this.sync.report(error, 'the version store could not be read');
       }
     }
+  }
+
+  /** Audits while somebody is connected. When nobody is left, it begins nothing new. */
+  async #audit(): Promise<void> {
+    this.#isAuditing = true;
+    while (this.connections.size > 0) {
+      let delay = this.#auditIntervalMs;
+      try {
+        const isWanted = () => this.connections.size > 0;
+        delay = await this.sync.auditDue(this.#auditIntervalMs, this.#auditRepair, isWanted);
+      } catch (error) {
+        this.sync.metrics.record('audit_failures');
+        this.sync.report(error, 'the datasets could not be audited');
+      }
+      await this.#everybodyLeft.wait(delay);
+    }
+    this.#isAuditing = false;
   }
 
   async #poll(watcher: Signal): Promise<void> {

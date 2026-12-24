@@ -345,3 +345,5 @@ reference.onEvent((event) => {
 
 Chrome и Edge 116, Firefox 124, Safari 17.4 или новее. Ограничение связано с `AbortSignal.any()`. Если нужны более
 старые версии, добавьте полифил. Web Locks, BroadcastChannel и IndexedDB во время работы необязательны.
+
+Каждое изменение проверяется в текущих версиях Chromium, Firefox и WebKit, движка Safari.

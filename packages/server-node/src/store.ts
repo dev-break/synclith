@@ -101,6 +101,11 @@ export interface VersionStore<Tx = any, Own = Tx> {
    * connection with transactions.
    */
   settled?(): Awaitable<void>;
+  /**
+   * Increases revisions in a transaction of its own, for data that has been committed already.
+   * Optional, for audits that repair what they find.
+   */
+  bumpAlone?(keys: readonly RevisionKey[]): Awaitable<void>;
   /** Runs `work` in a transaction. Optional, for `sync.transaction()`. */
   transaction?<T>(work: (tx: Own) => Awaitable<T>): Awaitable<T>;
 }
@@ -138,6 +143,10 @@ export class MemoryVersionStore implements VersionStore<never> {
       const id = identify(key);
       this.#rows.set(id, { ...key, revision: (this.#rows.get(id)?.revision ?? 0) + 1 });
     }
+  }
+
+  bumpAlone(keys: readonly RevisionKey[]): void {
+    this.bump(keys);
   }
 
   rotateEpoch(): string {

@@ -176,6 +176,18 @@ describe.each(DATABASES)('version store in %s', (_name, open) => {
       expect(await box.next('changed')).toHaveProperty('versions.countries');
     });
 
+    it('repairs a change that nobody has reported in a transaction of its own', async () => {
+      const before = await setup();
+      await sync.fetch(ALICE, 'countries');
+      expect(await sync.audit({ repair: true })).toEqual([]);
+      await sync.transaction((tx) => insert(tx, 'Unreported')); // without bump()
+      expect(await revisionOf(sync, 'countries')).toBe(before);
+      expect(await sync.audit({ repair: true })).toMatchObject([{ dataset: 'countries' }]);
+      expect(await revisionOf(sync, 'countries')).toBe(before + 1);
+      expect((await sync.fetch(ALICE, 'countries'))!.data).toContain('Unreported');
+      expect(await sync.audit()).toEqual([]);
+    });
+
     it('leaves no trace of what is rolled back', async () => {
       const before = await setup();
       const box = new Inbox();
@@ -279,6 +291,21 @@ describe.each(DATABASES)('version store in %s', (_name, open) => {
   });
 });
 
+describe.skipIf(!POSTGRES_URL)('PostgreSQL without connect()', () => {
+  it('can repair something as well', async () => {
+    const database = await postgres();
+    const { pool } = database;
+    const store = new PostgresVersionStore({ query: (text, values) => pool.query(text, values) });
+    const sync = build(store, database);
+    const before = await revisionOf(sync, 'countries');
+    await sync.fetch(ALICE, 'countries');
+    await database.insert(pool, 'XX', 'Unreported');
+    expect(await sync.audit({ repair: true })).toHaveLength(1);
+    expect(await revisionOf(sync, 'countries')).toBe(before + 1);
+    await database.close();
+  });
+});
+
 describe('SQLite', () => {
   it('does not announce what another transaction on the connection has not committed', async () => {
     const database = await sqlite((path) => new DatabaseSync(path))();
@@ -301,6 +328,25 @@ describe('SQLite', () => {
     await box.next('changed');
     for (const connection of sync.connections) connection.close();
     database.close();
+  });
+
+  it('repairs something after a transaction that is open on the connection', async () => {
+    const db = new DatabaseSync(':memory:');
+    const store = new SqliteVersionStore(db);
+    store.createTables();
+    db.exec('BEGIN');
+    const repairing = store.bumpAlone([{ partition: '*', dataset: 'countries' }]);
+    await wait(30);
+    db.exec('ROLLBACK');
+    await repairing;
+    // Nothing is open now, but something is as soon as it is the turn of the repair.
+    const another = store.bumpAlone([{ partition: '*', dataset: 'countries' }]);
+    db.exec('BEGIN');
+    await wait(30);
+    db.exec('ROLLBACK');
+    await another;
+    expect((await store.read(new Set(['*']))).revision('countries', null)).toBe(2);
+    db.close();
   });
 
   it('does not deliver it either', async () => {

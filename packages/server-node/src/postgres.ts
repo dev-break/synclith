@@ -223,20 +223,29 @@ WHERE m."key" = 'epoch'`,
     // The mistake that is easy to make, noticed before anything happens.
     if (!tx || Object.is(tx, this.#pool)) throw new TypeError(OUTSIDE);
     if (keys.length === 0) return;
+    await this.#increase(keys, tx);
+    // Afterwards, so that the version is part of the transaction even if somebody has forgotten to
+    // wait for it before the commit.
+    await this.#join(tx);
+  }
+
+  async #increase(keys: readonly RevisionKey[], on: PostgresQueryable): Promise<void> {
     // The rows stay locked until the transaction ends. Changes to the same dataset at the same
     // time therefore commit in the order of their revisions. The keys are sorted, see
     // readLocked().
     const rows = keys.map((_, index) => `($${2 * index + 1}, $${2 * index + 2}, 1)`);
-    await tx.query(
+    await on.query(
       `INSERT INTO ${this.#versions} AS v ("partition", "dataset", "revision")
 VALUES ${rows.join(', ')}
 ON CONFLICT ("partition", "dataset")
 DO UPDATE SET "revision" = v."revision" + 1, "changed_at" = now()`,
       keys.flatMap(({ partition, dataset }) => [partition, dataset]),
     );
-    // Afterwards, so that the version is part of the transaction even if somebody has forgotten to
-    // wait for it before the commit.
-    await this.#join(tx);
+  }
+
+  async bumpAlone(keys: readonly RevisionKey[]): Promise<void> {
+    // One statement needs no BEGIN, and not every pool can connect() to run transactions.
+    await this.#increase(keys, this.#pool);
   }
 
   async rotateEpoch(): Promise<string> {
