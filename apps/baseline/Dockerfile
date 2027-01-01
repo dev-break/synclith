@@ -22,7 +22,7 @@ COPY apps/shared apps/shared
 COPY apps/baseline/web apps/baseline/web
 RUN npm run build -w @halden/baseline-web
 
-FROM python:3.13-slim AS server
+FROM python:3.15-slim AS server
 WORKDIR /src
 RUN python -m venv /venv
 COPY apps/shared/backend/requirements.lock ./
@@ -31,7 +31,7 @@ COPY apps/shared/backend apps/shared/backend
 RUN /venv/bin/pip install --no-cache-dir --disable-pip-version-check --no-deps ./apps/shared/backend \
   && /venv/bin/pip uninstall --yes pip
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/venv/bin:$PATH \
     PORT=8000 DATABASE_PATH=/data/halden.db STATIC_DIR=/app/static
 RUN useradd --system --uid 10001 --home-dir /app app && install -d -o app /data
