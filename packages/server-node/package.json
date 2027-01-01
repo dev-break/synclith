@@ -93,7 +93,7 @@
     "node": ">=20.19"
   },
   "devDependencies": {
-    "@hono/node-server": "^2.1.13",
+    "@hono/node-server": "^2.2.0",
     "@types/express": "^5.0.6",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
@@ -102,7 +102,7 @@
     "fast-check": "^5.0.1",
     "fastify": "^5.12.10",
     "@fastify/websocket": "^11.3.8",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "pg": "^8.23.1",
     "vitest": "^5.1.2",
     "ws": "^8.23.4"
