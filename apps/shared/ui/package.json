@@ -8,7 +8,7 @@
     "./styles.css": "./src/styles/index.css"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "pinia": "^4.1.1",
     "vue": "^3.5.48",
